@@ -215,10 +215,17 @@ class AttestationSummary:
 def parse_attestation_summary(doc: dict | None) -> AttestationSummary | None:
     if doc is None:
         return None
+    raw_sealed = doc.get("all_inputs_sealed")
+    if raw_sealed is None:
+        sealed = False
+    elif isinstance(raw_sealed, bool):
+        sealed = raw_sealed
+    else:
+        raise ValueError(f"all_inputs_sealed must be a bool, got {raw_sealed!r}")
     return AttestationSummary(
         level=parse_attestation_level(doc.get("level")),
         consumed_input_protocol=str(doc.get("consumed_input_protocol", "consumed-input.v1")),
-        all_inputs_sealed=bool(doc.get("all_inputs_sealed", False)),
+        all_inputs_sealed=sealed,
     )
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from hyades_evidence.bom import (
     LEGACY_CSDP_VERSION,
+    SCHEMA_VERSION,
     BomArtifact,
     BomNode,
     RunBom,
@@ -39,7 +40,6 @@ from hyades_evidence.types import (
 )
 
 __version__ = "0.1.0"
-SCHEMA_VERSION = "1.0"
 
 __all__ = [
     "CORE_ARTIFACT_TYPES",
