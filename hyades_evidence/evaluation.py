@@ -58,6 +58,7 @@ class ProtocolKind(str, Enum):
 
 # Generalized reason codes
 RULE_CHECK_MISSING = "rule_check_missing"
+RULE_CHECK_DUPLICATE = "rule_check_duplicate"
 RULE_SUPPORT_BELOW_MINIMUM = "rule_support_below_minimum"
 RULE_CHECK_FAILED = "rule_check_failed"
 ALL_REQUIRED_RULES_PASSED = "all_required_rules_passed"
@@ -65,6 +66,7 @@ SWAP_VERDICT_PASSED = "swap_verdict_passed"
 SWAP_VERDICT_FAILED = "swap_verdict_failed"
 SWAP_VERDICT_INCONCLUSIVE = "swap_verdict_inconclusive"
 HUMAN_CRITIQUE_RECORDED = "human_critique_recorded"
+HUMAN_CRITIQUE_MISSING = "human_critique_missing"
 
 # Exact verdict vocabulary from orchestrate src/services/generalisation/contract.py
 SWAP_PASS_VERDICTS = frozenset({"same_outputs", "no_worse", "better"})
@@ -225,8 +227,20 @@ class EvaluationManifest:
                 self.protocol_kind = ProtocolKind(self.protocol_kind)
             except ValueError:
                 raise ValueError(f"unsupported protocol_kind {self.protocol_kind!r}") from None
-        if self.protocol_kind is ProtocolKind.RULE_AND_INVARIANT and not self.rule_checks:
-            raise ValueError("rule_and_invariant manifest requires at least one RuleCheckSpec")
+        if self.protocol_kind is ProtocolKind.STATISTICAL_COMPARISON:
+            raise ValueError(
+                "statistical_comparison uses AcceptanceManifest / acceptance.decide, not EvaluationManifest"
+            )
+        if self.protocol_kind is ProtocolKind.RULE_AND_INVARIANT:
+            if not self.rule_checks:
+                raise ValueError("rule_and_invariant manifest requires at least one RuleCheckSpec")
+            if not any(c.required for c in self.rule_checks):
+                raise ValueError("rule_and_invariant manifest requires at least one required=True RuleCheckSpec")
+            seen_ids: set[str] = set()
+            for c in self.rule_checks:
+                if c.check_id in seen_ids:
+                    raise ValueError(f"duplicate rule check_id {c.check_id!r} in manifest")
+                seen_ids.add(c.check_id)
         if self.protocol_kind is ProtocolKind.GENERALISATION_SWAP and self.swap_spec is None:
             raise ValueError("generalisation_swap manifest requires swap_spec")
         if self.protocol_kind is ProtocolKind.HUMAN_CRITIQUE and self.critique_spec is None:
@@ -298,7 +312,15 @@ def decide_evaluation(
         return Verdict.INSUFFICIENT_EVIDENCE, unfit
 
     if manifest.protocol_kind is ProtocolKind.RULE_AND_INVARIANT:
-        by_id = {o.check_id: o for o in evidence.rule_outcomes}
+        by_id: dict[str, RuleCheckOutcome] = {}
+        duplicate_ids: set[str] = set()
+        for o in evidence.rule_outcomes:
+            if o.check_id in by_id:
+                duplicate_ids.add(o.check_id)
+            else:
+                by_id[o.check_id] = o
+        if duplicate_ids:
+            return Verdict.INSUFFICIENT_EVIDENCE, [RULE_CHECK_DUPLICATE]
         insufficient: list[str] = []
         failed: list[str] = []
         for spec in manifest.rule_checks:
@@ -331,7 +353,7 @@ def decide_evaluation(
 
     if manifest.protocol_kind is ProtocolKind.HUMAN_CRITIQUE:
         if evidence.critique_outcome is None:
-            return Verdict.INSUFFICIENT_EVIDENCE, [HUMAN_CRITIQUE_RECORDED]
+            return Verdict.INSUFFICIENT_EVIDENCE, [HUMAN_CRITIQUE_MISSING]
         return evidence.critique_outcome.judgement, [HUMAN_CRITIQUE_RECORDED]
 
     raise ValueError(f"decide_evaluation does not handle {manifest.protocol_kind!r}; use acceptance.decide")
@@ -400,10 +422,57 @@ def verify_evaluation(record: EvaluationRecord) -> list[str]:
     return problems
 
 
+def _parse_swap_spec(doc: dict | None) -> GeneralisationSwapSpec | None:
+    if doc is None:
+        return None
+    if not isinstance(doc, dict):
+        raise ValueError("swap_spec must be a mapping")
+    return GeneralisationSwapSpec(
+        kernel_id=doc["kernel_id"],
+        baseline_version_id=doc["baseline_version_id"],
+        candidate_version_id=doc["candidate_version_id"],
+        target_pipeline_id=doc["target_pipeline_id"],
+        swap_node_key=doc["swap_node_key"],
+    )
+
+
+def _parse_critique_spec(doc: dict | None) -> HumanCritiqueSpec | None:
+    if doc is None:
+        return None
+    if not isinstance(doc, dict):
+        raise ValueError("critique_spec must be a mapping")
+    return HumanCritiqueSpec(
+        critique_id=doc["critique_id"],
+        reviewer_actor_id=doc["reviewer_actor_id"],
+        target_node_key=doc["target_node_key"],
+        criterion=doc["criterion"],
+    )
+
+
+def _parse_swap_outcome(doc: dict | None) -> GeneralisationSwapOutcome | None:
+    if doc is None:
+        return None
+    if not isinstance(doc, dict):
+        raise ValueError("swap_outcome must be a mapping")
+    return GeneralisationSwapOutcome(
+        swap_verdict=doc["swap_verdict"],
+        detail=doc.get("detail", ""),
+    )
+
+
 def parse_evaluation_record(doc: dict) -> EvaluationRecord:
     try:
         m = doc["manifest"]
         kind = ProtocolKind(m["protocol_kind"])
+        if "required_attestation" in m:
+            raw_req = m["required_attestation"]
+            if not isinstance(raw_req, str) or not raw_req.strip():
+                raise ValueError(
+                    f"required_attestation must be a non-empty attestation level, got {raw_req!r}"
+                )
+            req_att = parse_attestation_level(raw_req)
+        else:
+            req_att = AttestationLevel.PLATFORM_ATTESTED
         manifest = EvaluationManifest(
             protocol_id=m["protocol_id"],
             protocol_version=m["protocol_version"],
@@ -414,7 +483,7 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
             ),
             bom_ref=parse_bom_ref(m.get("bom_ref")),
             data_profile_ref=m.get("data_profile_ref", ""),
-            required_attestation=parse_attestation_level(m.get("required_attestation", "platform_attested")),
+            required_attestation=req_att,
             rule_checks=[
                 RuleCheckSpec(
                     check_id=c["check_id"],
@@ -425,12 +494,15 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
                 )
                 for c in m.get("rule_checks", [])
             ],
-            swap_spec=None if m.get("swap_spec") is None else GeneralisationSwapSpec(**m["swap_spec"]),
-            critique_spec=None if m.get("critique_spec") is None else HumanCritiqueSpec(**m["critique_spec"]),
+            swap_spec=_parse_swap_spec(m.get("swap_spec")),
+            critique_spec=_parse_critique_spec(m.get("critique_spec")),
         )
         e = doc["evidence"]
+        raw_identities = e["identities_match"]
+        if not isinstance(raw_identities, bool):
+            raise ValueError(f"identities_match must be a bool, got {raw_identities!r}")
         evidence = EvaluationEvidence(
-            identities_match=bool(e.get("identities_match", True)),
+            identities_match=raw_identities,
             observed_attestation=parse_attestation_level(e.get("observed_attestation")),
             prior_verdicts_for_protocol=int(e.get("prior_verdicts_for_protocol", 0)),
             rule_outcomes=[
@@ -444,7 +516,7 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
                 )
                 for o in e.get("rule_outcomes", [])
             ],
-            swap_outcome=None if e.get("swap_outcome") is None else GeneralisationSwapOutcome(**e["swap_outcome"]),
+            swap_outcome=_parse_swap_outcome(e.get("swap_outcome")),
             critique_outcome=(
                 None
                 if e.get("critique_outcome") is None
@@ -480,8 +552,9 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
 
 
 __all__ = [
-    "ALL_REQUIRED_RULES_PASSED", "ALL_SWAP_VERDICTS", "HUMAN_CRITIQUE_RECORDED",
-    "RULE_CHECK_FAILED", "RULE_CHECK_KINDS", "RULE_CHECK_MISSING", "RULE_SUPPORT_BELOW_MINIMUM",
+    "ALL_REQUIRED_RULES_PASSED", "ALL_SWAP_VERDICTS", "HUMAN_CRITIQUE_MISSING",
+    "HUMAN_CRITIQUE_RECORDED", "RULE_CHECK_DUPLICATE", "RULE_CHECK_FAILED",
+    "RULE_CHECK_KINDS", "RULE_CHECK_MISSING", "RULE_SUPPORT_BELOW_MINIMUM",
     "SWAP_FAIL_VERDICTS", "SWAP_INSUFFICIENT_VERDICTS", "SWAP_PASS_VERDICTS",
     "SWAP_VERDICT_FAILED", "SWAP_VERDICT_INCONCLUSIVE", "SWAP_VERDICT_PASSED",
     "EvaluationEvidence", "EvaluationManifest", "EvaluationRecord",

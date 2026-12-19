@@ -176,3 +176,110 @@ def test_human_critique_roundtrip_and_tamper_detection():
 
     rec.verdict = Verdict.FAIL
     assert verify_evaluation(rec) == ["verdict FAIL is not the rule's PASS"]
+
+
+def test_evaluation_manifest_and_parser_fail_closed_invariants():
+    from hyades_evidence.evaluation import HUMAN_CRITIQUE_MISSING, RULE_CHECK_DUPLICATE
+
+    # 1. statistical_comparison rejected in EvaluationManifest
+    with pytest.raises(ValueError, match="AcceptanceManifest"):
+        EvaluationManifest(
+            protocol_id="stat-1",
+            protocol_version="1",
+            protocol_kind=ProtocolKind.STATISTICAL_COMPARISON,
+            subject=ArtifactRef(id="a1"),
+        )
+
+    # 2. All-optional rule_checks rejected (no vacuous PASS)
+    with pytest.raises(ValueError, match="at least one required=True"):
+        EvaluationManifest(
+            protocol_id="opt-only",
+            protocol_version="1",
+            protocol_kind=ProtocolKind.RULE_AND_INVARIANT,
+            subject=ArtifactRef(id="a1"),
+            rule_checks=[RuleCheckSpec(check_id="advisory", required=False)],
+        )
+
+    # 3. Duplicate check_id rejected in manifest
+    with pytest.raises(ValueError, match="duplicate rule check_id"):
+        EvaluationManifest(
+            protocol_id="dup-manifest",
+            protocol_version="1",
+            protocol_kind=ProtocolKind.RULE_AND_INVARIANT,
+            subject=ArtifactRef(id="a1"),
+            rule_checks=[
+                RuleCheckSpec(check_id="c1", required=True),
+                RuleCheckSpec(check_id="c1", required=True),
+            ],
+        )
+
+    # 4. Duplicate check_id in rule_outcomes fails closed (never last-write-wins)
+    m_rule = EvaluationManifest(
+        protocol_id="dup-outcomes",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.RULE_AND_INVARIANT,
+        subject=ArtifactRef(id="a1"),
+        rule_checks=[RuleCheckSpec(check_id="c1", required=True, min_support=1)],
+    )
+    ev_dup = EvaluationEvidence(
+        identities_match=True,
+        observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+        rule_outcomes=[
+            RuleCheckOutcome(check_id="c1", passed=False, support_n=10),
+            RuleCheckOutcome(check_id="c1", passed=True, support_n=10),
+        ],
+    )
+    assert decide_evaluation(m_rule, ev_dup) == (Verdict.INSUFFICIENT_EVIDENCE, [RULE_CHECK_DUPLICATE])
+
+    # 5. Missing human critique uses HUMAN_CRITIQUE_MISSING (not HUMAN_CRITIQUE_RECORDED)
+    m_crit = EvaluationManifest(
+        protocol_id="crit-missing",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.HUMAN_CRITIQUE,
+        subject=ArtifactRef(id="a1"),
+        critique_spec=HumanCritiqueSpec(
+            critique_id="c1", reviewer_actor_id="u1", target_node_key="n1", criterion="ok"
+        ),
+    )
+    ev_no_crit = EvaluationEvidence(
+        identities_match=True,
+        observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+        critique_outcome=None,
+    )
+    assert decide_evaluation(m_crit, ev_no_crit) == (Verdict.INSUFFICIENT_EVIDENCE, [HUMAN_CRITIQUE_MISSING])
+
+    # 6. parse_evaluation_record fails closed on null/empty required_attestation, missing identities_match,
+    #    and malformed swap_spec/critique_spec/swap_outcome
+    rec = judge_evaluation(
+        m_rule,
+        EvaluationEvidence(
+            identities_match=True,
+            observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+            rule_outcomes=[RuleCheckOutcome(check_id="c1", passed=True, support_n=10)],
+        ),
+    )
+    base_doc = rec.to_manifest()
+
+    for bad_req in (None, "", "  "):
+        doc = dict(base_doc, manifest=dict(base_doc["manifest"], required_attestation=bad_req))
+        with pytest.raises(ValueError, match="required_attestation"):
+            parse_evaluation_record(doc)
+
+    doc_no_id = dict(base_doc, evidence={k: v for k, v in base_doc["evidence"].items() if k != "identities_match"})
+    with pytest.raises(ValueError, match="missing required field"):
+        parse_evaluation_record(doc_no_id)
+
+    doc_str_id = dict(base_doc, evidence=dict(base_doc["evidence"], identities_match="false"))
+    with pytest.raises(ValueError, match="identities_match must be a bool"):
+        parse_evaluation_record(doc_str_id)
+
+    doc_bad_swap = dict(
+        base_doc,
+        manifest=dict(
+            base_doc["manifest"],
+            protocol_kind="generalisation_swap",
+            swap_spec={"kernel_id": "k1"},
+        ),
+    )
+    with pytest.raises(ValueError, match="missing required field"):
+        parse_evaluation_record(doc_bad_swap)
