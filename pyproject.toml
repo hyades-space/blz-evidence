@@ -1,0 +1,22 @@
+[project]
+name = "hyades-evidence"
+version = "0.1.0"
+description = "The BlazerOps evidence protocol: module-extensible types & edge contracts, execution/custody BOMs, and generalized acceptance records."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+# Deliberately zero runtime dependencies so orchestrate, worldgrid, finetune,
+# CLI and isolated sandboxes can import the protocol without dragging pins.
+dependencies = []
+
+[project.optional-dependencies]
+# Only statistical_comparison.paired_bootstrap uses numpy; everything else is pure stdlib.
+bootstrap = ["numpy>=1.26,<3"]
+test = ["pytest>=8", "numpy>=1.26,<3"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["hyades_evidence*"]
