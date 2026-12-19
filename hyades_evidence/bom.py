@@ -139,9 +139,16 @@ class RunBom:
         return counts
 
     def effective_attestation(self) -> AttestationLevel:
-        """Meet of node proof attestations (or explicit run-level summary if nodes lack proof)."""
-        node_levels = [n.proof.attestation_level for n in self.nodes if n.proof is not None]
-        if node_levels:
+        """Meet of node proof attestations (or explicit run-level summary if no node carries proof).
+
+        Fail-closed on partial proofs: if any node carries a ``proof``, every node lacking
+        ``proof`` contributes ``UNATTESTED`` so mixed runs never inflate to ``PLATFORM_ATTESTED``.
+        """
+        if any(n.proof is not None for n in self.nodes):
+            node_levels = [
+                n.proof.attestation_level if n.proof is not None else AttestationLevel.UNATTESTED
+                for n in self.nodes
+            ]
             computed = meet_attestation(node_levels)
             if self.attestation is not None:
                 return meet_attestation([computed, self.attestation.level])

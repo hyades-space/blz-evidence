@@ -162,3 +162,15 @@ def test_parse_manifest_rejects_malformed_or_unknown_class():
             "run_id": "r1",
             "nodes": [{"key": "n1", "produced": [{"id": "a1", "artifact_class": "BOGUS"}]}],
         })
+
+
+def test_mixed_attested_and_unproved_nodes_fail_closed_to_unattested():
+    bom = RunBom(
+        run_id="run-mixed",
+        attestation=AttestationSummary(level=AttestationLevel.PLATFORM_ATTESTED, all_inputs_sealed=True),
+        nodes=[
+            BomNode(key="proved", proof=NodeProofRef(attestation_level=AttestationLevel.PLATFORM_ATTESTED)),
+            BomNode(key="unproved", proof=None),
+        ],
+    )
+    assert bom.effective_attestation() is AttestationLevel.UNATTESTED

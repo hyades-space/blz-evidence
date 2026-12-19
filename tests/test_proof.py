@@ -44,6 +44,13 @@ def test_parse_attestation_and_nonfinite_cost_rejected():
     with pytest.raises(ValueError, match="non-finite"):
         parse_cost({"unit": "usd", "quantity": float("inf")})
 
+    from hyades_evidence.proof import parse_attestation_summary
+
+    with pytest.raises(ValueError, match="all_inputs_sealed must be a bool"):
+        parse_attestation_summary({"level": "platform_attested", "all_inputs_sealed": "false"})
+    with pytest.raises(ValueError, match="all_inputs_sealed must be a bool"):
+        parse_attestation_summary({"level": "platform_attested", "all_inputs_sealed": 1})
+
 
 def test_node_proof_runtime_and_provenance_roundtrip():
     proof = NodeProofRef(
