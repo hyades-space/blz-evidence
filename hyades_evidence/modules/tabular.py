@@ -45,21 +45,20 @@ def _check_exact(label: str):
     return _cmp
 
 
+_CHECK_PRIMARY_KEY = _check_exact("tabular.primary_key")
+_CHECK_GRAIN = _check_exact("tabular.grain")
+_CHECK_CURRENCY = _check_exact("tabular.currency")
+
+
 def register_tabular_module(
     types: TypeRegistry, contracts: ContractRegistry
 ) -> None:
     """Register tabular fine edge contract comparators (uses core ``table`` type)."""
     _ = types  # core already owns `table` and `dataset`
     contracts.register_dimension("tabular.columns", _check_columns, module=MODULE_ID)
-    contracts.register_dimension(
-        "tabular.primary_key", _check_exact("tabular.primary_key"), module=MODULE_ID
-    )
-    contracts.register_dimension(
-        "tabular.grain", _check_exact("tabular.grain"), module=MODULE_ID
-    )
-    contracts.register_dimension(
-        "tabular.currency", _check_exact("tabular.currency"), module=MODULE_ID
-    )
+    contracts.register_dimension("tabular.primary_key", _CHECK_PRIMARY_KEY, module=MODULE_ID)
+    contracts.register_dimension("tabular.grain", _CHECK_GRAIN, module=MODULE_ID)
+    contracts.register_dimension("tabular.currency", _CHECK_CURRENCY, module=MODULE_ID)
 
 
 __all__ = ["MODULE_ID", "register_tabular_module"]
