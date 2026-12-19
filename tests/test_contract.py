@@ -50,6 +50,8 @@ def test_tabular_insurance_contract_checks():
     tr = core_type_registry()
     cr = core_contract_registry()
     register_tabular_module(tr, cr)
+    # Idempotent re-registration must succeed
+    register_tabular_module(tr, cr)
 
     producer = Contract({
         "tabular.columns": {"policy_id": "string", "amount": "decimal", "extra": "int64"},
