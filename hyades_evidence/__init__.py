@@ -11,6 +11,39 @@ vectorised ``paired_bootstrap``). Three composable layers:
 """
 from __future__ import annotations
 
+from hyades_evidence.acceptance import (
+    ATTESTATION_INSUFFICIENT,
+    AcceptanceManifest,
+    AcceptanceRecord,
+    ArtifactRef,
+    Attempt,
+    BomRef,
+    Bounds,
+    DecisionRule,
+    Evaluator,
+    Evidence,
+    HiddenFrom,
+    Isolation,
+    Metric,
+    Producer,
+    RetryPolicy,
+    Statistics,
+    Subject,
+    TestSet,
+    TestSetProducer,
+    Uncertainty,
+    Verdict,
+    bound_level,
+    canonical_bytes,
+    decide,
+    evidence_hash,
+    judge,
+    paired_bootstrap,
+    parse_acceptance_manifest,
+    parse_record,
+    seed_from,
+    verify,
+)
 from hyades_evidence.bom import (
     LEGACY_CSDP_VERSION,
     BomArtifact,
@@ -19,6 +52,23 @@ from hyades_evidence.bom import (
     parse_manifest,
 )
 from hyades_evidence.contract import Contract, ContractRegistry, core_contract_registry
+from hyades_evidence.evaluation import (
+    EvaluationEvidence,
+    EvaluationManifest,
+    EvaluationRecord,
+    GeneralisationSwapOutcome,
+    GeneralisationSwapSpec,
+    HumanCritiqueOutcome,
+    HumanCritiqueSpec,
+    ProtocolKind,
+    RuleCheckOutcome,
+    RuleCheckSpec,
+    decide_evaluation,
+    evaluation_hash,
+    judge_evaluation,
+    parse_evaluation_record,
+    verify_evaluation,
+)
 from hyades_evidence.proof import (
     ArtifactProvenance,
     AttestationLevel,
