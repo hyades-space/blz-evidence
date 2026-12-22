@@ -7,10 +7,13 @@ module registration while preserving parity with legacy ``csdp.contract``.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from datetime import datetime
+import math
 from typing import Any
 
 from hyades_evidence.contract import ContractRegistry
+from hyades_evidence.evaluation import RuleCheckOutcome
 from hyades_evidence.types import ArtifactClass, TypeRegistry
 
 MODULE_ID = "hyades.geospatial"
@@ -80,4 +83,97 @@ def register_geospatial_module(
     contracts.register_dimension("geo.units", _check_units, module=MODULE_ID)
 
 
-__all__ = ["GEOSPATIAL_TYPES", "MODULE_ID", "register_geospatial_module"]
+def check_spatial_disjointness(
+    train_cells: Iterable[str],
+    test_cells: Iterable[str],
+    *,
+    check_id: str = "geo.spatial_disjointness",
+    buffer_neighbors: Mapping[str, Iterable[str]] | None = None,
+) -> RuleCheckOutcome:
+    """Verify zero spatial-cell overlap (and optional buffer-ring separation)
+    between training and test partitions for Layer 3 ``rule_and_invariant``."""
+    train_set = {str(c) for c in train_cells}
+    test_set = {str(c) for c in test_cells}
+    direct_overlap = sorted(train_set & test_set)
+    buffer_overlap: list[str] = []
+    if buffer_neighbors is not None:
+        buffered_train: set[str] = set()
+        for cell in train_set:
+            buffered_train.update(str(n) for n in buffer_neighbors.get(cell, ()))
+        buffer_overlap = sorted((buffered_train & test_set) - set(direct_overlap))
+    leaked = len(direct_overlap) + len(buffer_overlap)
+    detail = ""
+    if leaked:
+        parts = []
+        if direct_overlap:
+            parts.append(f"{len(direct_overlap)} direct overlap cell(s), e.g. {direct_overlap[:3]}")
+        if buffer_overlap:
+            parts.append(f"{len(buffer_overlap)} buffer-adjacent cell(s), e.g. {buffer_overlap[:3]}")
+        detail = "; ".join(parts)
+    return RuleCheckOutcome(
+        check_id=check_id,
+        passed=(leaked == 0 and len(train_set) > 0 and len(test_set) > 0),
+        support_n=len(test_set),
+        observed={"direct_overlap": len(direct_overlap), "buffer_overlap": len(buffer_overlap)},
+        expected={"direct_overlap": 0, "buffer_overlap": 0},
+        detail=detail,
+    )
+
+
+def _to_epoch_seconds(value: float | int | str | datetime) -> float:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        f = float(value)
+        if not math.isfinite(f):
+            raise ValueError(f"non-finite timestamp {value!r}")
+        return f
+    if isinstance(value, datetime):
+        return value.timestamp()
+    if isinstance(value, str):
+        raw = value.strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        return datetime.fromisoformat(raw).timestamp()
+    raise ValueError(f"unsupported timestamp value {value!r}")
+
+
+def check_temporal_disjointness(
+    train_timestamps: Iterable[float | int | str | datetime],
+    test_timestamps: Iterable[float | int | str | datetime],
+    *,
+    check_id: str = "geo.temporal_disjointness",
+    min_gap_seconds: float = 0.0,
+) -> RuleCheckOutcome:
+    """Verify every test observation occurs strictly after the latest training
+    observation by at least ``min_gap_seconds`` (prevents same-pass / future leakage)."""
+    if not math.isfinite(min_gap_seconds) or min_gap_seconds < 0.0:
+        raise ValueError(f"min_gap_seconds must be finite and non-negative, got {min_gap_seconds!r}")
+    train_s = [_to_epoch_seconds(t) for t in train_timestamps]
+    test_s = [_to_epoch_seconds(t) for t in test_timestamps]
+    if not train_s or not test_s:
+        return RuleCheckOutcome(
+            check_id=check_id,
+            passed=False,
+            support_n=len(test_s),
+            detail="empty train or test timestamps",
+        )
+    max_train = max(train_s)
+    min_test = min(test_s)
+    gap = min_test - max_train
+    passed = gap > min_gap_seconds if min_gap_seconds == 0.0 else gap >= min_gap_seconds
+    return RuleCheckOutcome(
+        check_id=check_id,
+        passed=passed,
+        support_n=len(test_s),
+        observed={"gap_seconds": round(gap, 6)},
+        expected={"min_gap_seconds": min_gap_seconds},
+        detail="" if passed else f"temporal gap {gap:.3f}s violates required gap {min_gap_seconds:.3f}s",
+    )
+
+
+__all__ = [
+    "GEOSPATIAL_TYPES",
+    "MODULE_ID",
+    "check_spatial_disjointness",
+    "check_temporal_disjointness",
+    "register_geospatial_module",
+]

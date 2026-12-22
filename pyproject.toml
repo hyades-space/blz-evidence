@@ -1,10 +1,24 @@
 [project]
 name = "hyades-evidence"
 version = "0.1.1"
-description = "The BlazerOps evidence protocol: module-extensible types & edge contracts, execution/custody BOMs, and generalized acceptance records."
-readme = "README.md"
+description = "Module-extensible pipeline contracts, execution bills of materials (RunBom), and verifiable acceptance records."
+readme = "README.pypi.md"
 requires-python = ">=3.11"
 license = {text = "Apache-2.0"}
+authors = [{name = "Hyades", email = "contact@hyades.space"}]
+keywords = ["provenance", "verification", "bom", "geospatial", "ml-evaluation", "reproducibility"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Software Development :: Quality Assurance",
+]
 # Deliberately zero runtime dependencies so orchestrate, worldgrid, finetune,
 # CLI and isolated sandboxes can import the protocol without dragging pins.
 dependencies = []
