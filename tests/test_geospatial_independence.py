@@ -32,9 +32,10 @@ def test_spatial_disjointness_clean_direct_and_buffer_overlap():
     assert buf.observed == {"direct_overlap": 0, "buffer_overlap": 1}
     assert "buffer-adjacent" in buf.detail
 
-    # Empty split fails closed
+    # Empty split fails closed with explanatory detail
     empty = check_spatial_disjointness(["h3:a"], [])
     assert empty.passed is False
+    assert empty.detail == "empty train or test cells"
 
 
 def test_temporal_disjointness_and_integration_with_evaluation_record():
@@ -56,6 +57,14 @@ def test_temporal_disjointness_and_integration_with_evaluation_record():
 
     with pytest.raises(ValueError, match="non-finite"):
         check_temporal_disjointness([float("nan")], [1.0])
+
+    # Naive datetimes and timezone-less ISO strings fail closed
+    with pytest.raises(ValueError, match="timezone-naive"):
+        check_temporal_disjointness([datetime(2026, 1, 15, 10, 0)], ["2026-01-15T10:00:00Z"])
+    with pytest.raises(ValueError, match="timezone-naive"):
+        check_temporal_disjointness(["2026-01-15T10:00:00"], ["2026-01-15T10:00:00Z"])
+    with pytest.raises(ValueError, match="timezone-naive"):
+        check_temporal_disjointness(["2026-01-15"], ["2026-01-16T00:00:00Z"])
 
     # End-to-end Layer 3 EvaluationRecord with both checks
     manifest = ev.EvaluationManifest(

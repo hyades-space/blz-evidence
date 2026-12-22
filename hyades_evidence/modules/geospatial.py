@@ -94,6 +94,15 @@ def check_spatial_disjointness(
     between training and test partitions for Layer 3 ``rule_and_invariant``."""
     train_set = {str(c) for c in train_cells}
     test_set = {str(c) for c in test_cells}
+    if not train_set or not test_set:
+        return RuleCheckOutcome(
+            check_id=check_id,
+            passed=False,
+            support_n=len(test_set),
+            observed={"direct_overlap": 0, "buffer_overlap": 0},
+            expected={"direct_overlap": 0, "buffer_overlap": 0},
+            detail="empty train or test cells",
+        )
     direct_overlap = sorted(train_set & test_set)
     buffer_overlap: list[str] = []
     if buffer_neighbors is not None:
@@ -127,12 +136,17 @@ def _to_epoch_seconds(value: float | int | str | datetime) -> float:
             raise ValueError(f"non-finite timestamp {value!r}")
         return f
     if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"timezone-naive datetime is not allowed: {value!r}")
         return value.timestamp()
     if isinstance(value, str):
         raw = value.strip()
         if raw.endswith("Z"):
             raw = raw[:-1] + "+00:00"
-        return datetime.fromisoformat(raw).timestamp()
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None or dt.utcoffset() is None:
+            raise ValueError(f"timezone-naive ISO-8601 timestamp is not allowed: {value!r}")
+        return dt.timestamp()
     raise ValueError(f"unsupported timestamp value {value!r}")
 
 
