@@ -1,6 +1,6 @@
 [project]
 name = "hyades-evidence"
-version = "0.1.0"
+version = "0.1.1"
 description = "The BlazerOps evidence protocol: module-extensible types & edge contracts, execution/custody BOMs, and generalized acceptance records."
 readme = "README.md"
 requires-python = ">=3.11"
