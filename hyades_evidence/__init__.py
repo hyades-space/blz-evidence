@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from hyades_evidence.acceptance import (
     ATTESTATION_INSUFFICIENT,
+    DEFAULT_ISOLATION_LIMITATION,
     AcceptanceManifest,
     AcceptanceRecord,
     ArtifactRef,
@@ -94,6 +95,7 @@ __version__ = "0.1.1"
 __all__ = [
     "ATTESTATION_INSUFFICIENT",
     "CORE_ARTIFACT_TYPES",
+    "DEFAULT_ISOLATION_LIMITATION",
     "LEGACY_CSDP_VERSION",
     "SCHEMA_VERSION",
     "UNSPECIFIED",

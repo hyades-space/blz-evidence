@@ -55,6 +55,11 @@ REASONS = frozenset({
 
 SCOPE_INPUTS = "inputs"
 
+DEFAULT_ISOLATION_LIMITATION = (
+    "Test data was hidden from the training step's inputs. Other steps or orchestration agents "
+    "could still read it, so information can reach training indirectly through prompts, briefs, "
+    "or feedback.")
+
 TEST_DATA_LIMITATION = (
     "Test data was hidden from the training node's sandbox, authoring session and data tools. "
     "Other nodes and the shared Architect could read it, so knowledge can still reach the trainer "
@@ -600,7 +605,7 @@ def judge(manifest: AcceptanceManifest, evidence: Evidence, statistics: Statisti
                             verdict=verdict, reasons=reasons, **record_fields)
 
 
-def verify(record: AcceptanceRecord) -> list[str]:
+def verify(record: AcceptanceRecord, *, required_limitation: str | None = None) -> list[str]:
     """Re-check a record from what it carries. Empty means verified."""
     problems = []
     if record.evidence_hash != evidence_hash(record.manifest):
@@ -617,8 +622,11 @@ def verify(record: AcceptanceRecord) -> list[str]:
     unknown = [r for r in record.reasons if r not in REASONS]
     if unknown:
         problems.append(f"unregistered reasons {unknown}")
-    if TEST_DATA_LIMITATION not in record.limitations:
-        problems.append("limitations lack the standard test-data limitation")
+    if required_limitation is None:
+        if TEST_DATA_LIMITATION not in record.limitations:
+            problems.append("limitations lack the standard test-data limitation")
+    elif required_limitation not in record.limitations:
+        problems.append("limitations lack the required isolation limitation")
     return problems
 
 
@@ -733,8 +741,8 @@ def parse_record(doc: dict) -> AcceptanceRecord:
 
 
 __all__ = [
-    "ATTESTATION_INSUFFICIENT", "PAIRED_BOOTSTRAP", "REASONS", "SCOPE_INPUTS",
-    "TEST_DATA_LIMITATION", "TEST_DATA_NOT_HIDDEN_AT_RUN", "VERDICT_UNSPECIFIED",
+    "ATTESTATION_INSUFFICIENT", "DEFAULT_ISOLATION_LIMITATION", "PAIRED_BOOTSTRAP", "REASONS",
+    "SCOPE_INPUTS", "TEST_DATA_LIMITATION", "TEST_DATA_NOT_HIDDEN_AT_RUN", "VERDICT_UNSPECIFIED",
     "AcceptanceManifest", "AcceptanceRecord", "ArtifactRef", "Attempt", "BomRef", "Bounds",
     "Cost", "DecisionRule", "Evaluator", "Evidence", "HiddenFrom", "Isolation", "Metric",
     "Producer", "RetryPolicy", "Statistics", "Subject", "TestSet", "TestSetProducer",
