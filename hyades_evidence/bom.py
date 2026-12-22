@@ -81,7 +81,7 @@ class BomArtifact:
 
 @dataclass
 class BomNode:
-    """One executed pipeline node with lineage, proof reference, and runtime facts."""
+    """One pipeline node with lineage, proof reference, and runtime facts."""
 
     key: str
     op: str = ""
@@ -93,6 +93,11 @@ class BomNode:
     runtime: NodeRuntimeFacts | None = None
     provenance: ArtifactProvenance | None = None
     annotations: dict[str, str] = field(default_factory=dict)
+    executed: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.executed, bool):
+            raise ValueError(f"executed must be a bool, got {self.executed!r}")
 
     def to_manifest(self) -> dict:
         out: dict = {
@@ -103,6 +108,8 @@ class BomNode:
             "produced": [a.to_manifest() for a in self.produced],
             "consumed_ids": list(self.consumed_ids),
         }
+        if self.executed is False:
+            out["executed"] = False
         if self.proof is not None:
             out["proof"] = self.proof.to_manifest()
         if self.runtime is not None:
@@ -141,13 +148,17 @@ class RunBom:
     def effective_attestation(self) -> AttestationLevel:
         """Meet of node proof attestations (or explicit run-level summary if no node carries proof).
 
-        Fail-closed on partial proofs: if any node carries a ``proof``, every node lacking
-        ``proof`` contributes ``UNATTESTED`` so mixed runs never inflate to ``PLATFORM_ATTESTED``.
+        Fail-closed on partial proofs: non-executing pointer nodes (``executed=False``
+        with ``proof=None``) do not downgrade the run, while every executed node lacking
+        ``proof`` contributes ``UNATTESTED`` and any node carrying a ``proof`` (even when
+        ``executed=False``) participates in the meet so mixed runs never inflate to
+        ``PLATFORM_ATTESTED``.
         """
-        if any(n.proof is not None for n in self.nodes):
+        proof_bearers = [n for n in self.nodes if n.executed or n.proof is not None]
+        if any(n.proof is not None for n in proof_bearers):
             node_levels = [
                 n.proof.attestation_level if n.proof is not None else AttestationLevel.UNATTESTED
-                for n in self.nodes
+                for n in proof_bearers
             ]
             computed = meet_attestation(node_levels)
             if self.attestation is not None:
@@ -177,21 +188,7 @@ def parse_manifest(manifest: dict) -> RunBom:
     """Parse a canonical ``RunBom`` (accepting both ``schema_version`` and legacy ``csdp_version``)."""
     try:
         version = manifest.get("schema_version") or manifest.get("csdp_version") or SCHEMA_VERSION
-        nodes = [
-            BomNode(
-                key=n["key"],
-                op=n.get("op", ""),
-                status=n.get("status", ""),
-                component_hash=n.get("component_hash", ""),
-                produced=[_parse_artifact(a) for a in n.get("produced", [])],
-                consumed_ids=list(n.get("consumed_ids", [])),
-                proof=parse_node_proof(n.get("proof")),
-                runtime=parse_node_runtime(n.get("runtime")),
-                provenance=parse_provenance(n.get("provenance")),
-                annotations=dict(n.get("annotations", {})),
-            )
-            for n in manifest["nodes"]
-        ]
+        nodes = [_parse_node(n) for n in manifest["nodes"]]
         return RunBom(
             run_id=manifest["run_id"],
             pipeline_id=manifest.get("pipeline_id", ""),
@@ -203,6 +200,25 @@ def parse_manifest(manifest: dict) -> RunBom:
         )
     except KeyError as exc:
         raise ValueError(f"BOM manifest missing required field: {exc}") from exc
+
+
+def _parse_node(n: dict) -> BomNode:
+    raw_executed = n.get("executed", True)
+    if not isinstance(raw_executed, bool):
+        raise ValueError(f"executed must be a bool, got {raw_executed!r}")
+    return BomNode(
+        key=n["key"],
+        op=n.get("op", ""),
+        status=n.get("status", ""),
+        component_hash=n.get("component_hash", ""),
+        produced=[_parse_artifact(a) for a in n.get("produced", [])],
+        consumed_ids=list(n.get("consumed_ids", [])),
+        proof=parse_node_proof(n.get("proof")),
+        runtime=parse_node_runtime(n.get("runtime")),
+        provenance=parse_provenance(n.get("provenance")),
+        annotations=dict(n.get("annotations", {})),
+        executed=raw_executed,
+    )
 
 
 def _parse_artifact(a: dict) -> BomArtifact:

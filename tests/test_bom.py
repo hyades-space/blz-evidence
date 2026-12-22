@@ -174,3 +174,172 @@ def test_mixed_attested_and_unproved_nodes_fail_closed_to_unattested():
         ],
     )
     assert bom.effective_attestation() is AttestationLevel.UNATTESTED
+
+
+def test_non_executing_pointer_node_preserves_platform_attested_effective_attestation():
+    bom = RunBom(
+        run_id="run-passthrough",
+        attestation=AttestationSummary(
+            level=AttestationLevel.PLATFORM_ATTESTED,
+            all_inputs_sealed=True,
+        ),
+        nodes=[
+            BomNode(
+                key="ingest",
+                op="ingest_dataset",
+                status="succeeded",
+                executed=False,
+                proof=None,
+                produced=[
+                    BomArtifact(
+                        id="art-1",
+                        name="raw_inputs",
+                        kind="table",
+                        artifact_class=ArtifactClass.DATA,
+                    )
+                ],
+            ),
+            BomNode(
+                key="compute",
+                op="map_step",
+                status="succeeded",
+                consumed_ids=["art-1"],
+                proof=NodeProofRef(
+                    attestation_level=AttestationLevel.PLATFORM_ATTESTED,
+                    consumed_input_digest="sha256:ci1",
+                    ancestor_count=1,
+                ),
+            ),
+        ],
+    )
+    assert bom.effective_attestation() is AttestationLevel.PLATFORM_ATTESTED
+
+    bom_without_summary = RunBom(
+        run_id="run-passthrough-no-summary",
+        nodes=bom.nodes,
+    )
+    assert bom_without_summary.effective_attestation() is AttestationLevel.PLATFORM_ATTESTED
+
+    bom_lower_summary = RunBom(
+        run_id="run-passthrough-lower-summary",
+        attestation=AttestationSummary(level=AttestationLevel.SELF_ATTESTED),
+        nodes=bom.nodes,
+    )
+    assert bom_lower_summary.effective_attestation() is AttestationLevel.SELF_ATTESTED
+
+
+def test_executed_node_missing_proof_still_fails_closed_unattested():
+    unproved = BomNode(key="unproved", op="reduce_step", proof=None)
+    assert unproved.executed is True
+    bom = RunBom(
+        run_id="run-missing-exec-proof",
+        attestation=AttestationSummary(
+            level=AttestationLevel.PLATFORM_ATTESTED,
+            all_inputs_sealed=True,
+        ),
+        nodes=[
+            BomNode(key="ingest", op="ingest_dataset", executed=False, proof=None),
+            BomNode(
+                key="proved",
+                op="map_step",
+                executed=True,
+                proof=NodeProofRef(attestation_level=AttestationLevel.PLATFORM_ATTESTED),
+            ),
+            unproved,
+        ],
+    )
+    assert bom.effective_attestation() is AttestationLevel.UNATTESTED
+
+
+def test_non_executing_node_carrying_proof_still_participates_in_meet():
+    bom_self = RunBom(
+        run_id="run-non-exec-self-proof",
+        attestation=AttestationSummary(
+            level=AttestationLevel.PLATFORM_ATTESTED,
+            all_inputs_sealed=True,
+        ),
+        nodes=[
+            BomNode(
+                key="pointer_with_proof",
+                executed=False,
+                proof=NodeProofRef(attestation_level=AttestationLevel.SELF_ATTESTED),
+            ),
+            BomNode(
+                key="compute",
+                executed=True,
+                proof=NodeProofRef(attestation_level=AttestationLevel.PLATFORM_ATTESTED),
+            ),
+        ],
+    )
+    assert bom_self.effective_attestation() is AttestationLevel.SELF_ATTESTED
+
+    bom_unattested = RunBom(
+        run_id="run-non-exec-unattested-proof",
+        attestation=AttestationSummary(
+            level=AttestationLevel.PLATFORM_ATTESTED,
+            all_inputs_sealed=True,
+        ),
+        nodes=[
+            BomNode(
+                key="pointer_with_unattested",
+                executed=False,
+                proof=NodeProofRef(attestation_level=AttestationLevel.UNATTESTED),
+            ),
+            BomNode(
+                key="compute",
+                executed=True,
+                proof=NodeProofRef(attestation_level=AttestationLevel.PLATFORM_ATTESTED),
+            ),
+        ],
+    )
+    assert bom_unattested.effective_attestation() is AttestationLevel.UNATTESTED
+
+
+def test_all_non_executing_nodes_with_no_proofs_returns_unattested():
+    nodes = [
+        BomNode(key="ingest_a", op="ingest_dataset", executed=False, proof=None),
+        BomNode(key="ingest_b", op="ingest_dataset", executed=False, proof=None),
+    ]
+    bom = RunBom(run_id="run-all-pointers", nodes=nodes)
+    assert bom.effective_attestation() is AttestationLevel.UNATTESTED
+
+    bom_explicit_summary = RunBom(
+        run_id="run-all-pointers-summary",
+        attestation=AttestationSummary(level=AttestationLevel.SELF_ATTESTED),
+        nodes=nodes,
+    )
+    assert bom_explicit_summary.effective_attestation() is AttestationLevel.SELF_ATTESTED
+
+
+def test_parse_manifest_executed_roundtrip_and_non_bool_rejection():
+    bom = RunBom(
+        run_id="run-rt",
+        pipeline_id="wf-rt",
+        status="succeeded",
+        nodes=[
+            BomNode(key="pointer", op="ingest_dataset", executed=False),
+            BomNode(key="compute", op="map_step", executed=True),
+            BomNode(key="default_exec", op="reduce_step"),
+        ],
+    )
+    doc = bom.to_manifest()
+    assert doc["nodes"][0]["executed"] is False
+    assert "executed" not in doc["nodes"][1]
+    assert "executed" not in doc["nodes"][2]
+
+    parsed = parse_manifest(doc)
+    assert parsed == bom
+    assert parsed.nodes[0].executed is False
+    assert parsed.nodes[1].executed is True
+    assert parsed.nodes[2].executed is True
+
+    explicit_true = parse_manifest(
+        {"run_id": "run-explicit-true", "nodes": [{"key": "n1", "executed": True}]}
+    )
+    assert explicit_true.nodes[0].executed is True
+
+    for bad_executed in ("false", "true", "", 0, 1, None, [], {}):
+        with pytest.raises(ValueError, match="executed"):
+            parse_manifest({"run_id": "run-bad", "nodes": [{"key": "n1", "executed": bad_executed}]})
+        with pytest.raises(ValueError, match="executed"):
+            BomNode(key="n1", executed=bad_executed)  # type: ignore[arg-type]
