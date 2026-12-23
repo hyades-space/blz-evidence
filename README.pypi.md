@@ -62,6 +62,10 @@ assert record.verdict is ev.Verdict.PASS
 assert ev.verify_evaluation(record) == []
 ```
 
+## Threat model and limits
+
+See `THREAT_MODEL.md` for what a verified record guarantees, how `unattested`, `self_attested`, and `platform_attested` differ, what stays trusted, and what remains outside the protocol's scope.
+
 ## License
 
 Apache-2.0. Maintained by Hyades (`contact@hyades.space`).
