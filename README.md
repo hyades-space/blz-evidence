@@ -13,4 +13,4 @@ python examples/geospatial_verifiable_pipeline.py
 python benchmarks/run_benchmarks.py
 ```
 
-See `README.pypi.md` for the public package overview and API quickstart.
+See `README.pypi.md` for the public package overview and API quickstart, and `THREAT_MODEL.md` for what each attestation level guarantees and what remains outside scope.
