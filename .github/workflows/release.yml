@@ -1,0 +1,215 @@
+name: release
+
+# Tag-driven PyPI release via OIDC Trusted Publishing (zero stored API tokens).
+#   - Push an admin-only tag `vX.Y.Z` (protected by ruleset `release-tags`) to:
+#       1. run the full test + mutation + sdist-allowlist CI suite (tests.yml),
+#       2. build sdist + wheel in an unprivileged job (`build`) and record their sha256,
+#       3. verify sha256 and publish to PyPI via OIDC (`pypi`, environment `release`),
+#       4. publish a GitHub Release with the verified artifacts and SHA256SUMS.txt.
+#   - Manual dry run: `workflow_dispatch` on `main` with `testpypi=true` builds a
+#     unique `.dev<run_number>` package and publishes to TestPyPI only (never PyPI).
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      testpypi:
+        description: "Publish a .dev<run_number> dry-run build to TestPyPI"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    name: build sdist & wheel (unprivileged)
+    runs-on: ubuntu-latest
+    needs: [ci]
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      sdist_name: ${{ steps.digests.outputs.sdist_name }}
+      sdist_sha256: ${{ steps.digests.outputs.sdist_sha256 }}
+      wheel_name: ${{ steps.digests.outputs.wheel_name }}
+      wheel_sha256: ${{ steps.digests.outputs.wheel_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate or stamp version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+
+          pp = Path("pyproject.toml")
+          init_py = Path("hyades_evidence/__init__.py")
+          base_ver = tomllib.loads(pp.read_text())["project"]["version"]
+          m = re.search(r'^__version__\s*=\s*"([^"]+)"', init_py.read_text(), re.M)
+          assert m and m.group(1) == base_ver, f"__init__.py version mismatch vs pyproject.toml ({base_ver})"
+
+          event = os.environ["EVENT_NAME"]
+          ref = os.environ["REF_NAME"]
+          if event == "push":
+              assert ref.startswith("v"), f"unexpected tag {ref}"
+              tag_ver = ref[1:].replace("-rc.", "rc")
+              if tag_ver != base_ver:
+                  # Allow prerelease tags like v0.1.2-rc.1 on a 0.1.2 tree by stamping the prerelease suffix
+                  if tag_ver.startswith(base_ver + "rc"):
+                      pp.write_text(pp.read_text().replace(f'version = "{base_ver}"', f'version = "{tag_ver}"', 1))
+                      init_py.write_text(init_py.read_text().replace(f'__version__ = "{base_ver}"', f'__version__ = "{tag_ver}"', 1))
+                      ver = tag_ver
+                  else:
+                      raise SystemExit(f"tag {ref} ({tag_ver}) does not match pyproject.toml version {base_ver}")
+              else:
+                  ver = base_ver
+          else:
+              ver = f"{base_ver}.dev{os.environ['RUN_NUMBER']}"
+              pp.write_text(pp.read_text().replace(f'version = "{base_ver}"', f'version = "{ver}"', 1))
+              init_py.write_text(init_py.read_text().replace(f'__version__ = "{base_ver}"', f'__version__ = "{ver}"', 1))
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"version={ver}\n")
+          print(f"building version: {ver}")
+          PY
+      - name: Build and check distributions
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --outdir dist
+          python -m twine check --strict dist/*
+      - name: Record artifact SHA-256 digests
+        id: digests
+        run: |
+          python - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+
+          dist = Path("dist")
+          sdists = list(dist.glob("*.tar.gz"))
+          wheels = list(dist.glob("*.whl"))
+          assert len(sdists) == 1 and len(wheels) == 1, f"unexpected dist files: {list(dist.iterdir())}"
+          sdist, wheel = sdists[0], wheels[0]
+          s_sha = hashlib.sha256(sdist.read_bytes()).hexdigest()
+          w_sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          (dist / "SHA256SUMS.txt").write_text(f"{s_sha}  {sdist.name}\n{w_sha}  {wheel.name}\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"sdist_name={sdist.name}\n")
+              f.write(f"sdist_sha256={s_sha}\n")
+              f.write(f"wheel_name={wheel.name}\n")
+              f.write(f"wheel_sha256={w_sha}\n")
+          print(f"sdist: {sdist.name} {s_sha}")
+          print(f"wheel: {wheel.name} {w_sha}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+
+  testpypi:
+    name: publish dry run to TestPyPI
+    if: github.event_name == 'workflow_dispatch' && inputs.testpypi == true
+    runs-on: ubuntu-latest
+    needs: [ci, build]
+    environment:
+      name: release
+      url: https://test.pypi.org/p/hyades-evidence
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Verify artifact digests match unprivileged build outputs
+        env:
+          SDIST_NAME: ${{ needs.build.outputs.sdist_name }}
+          SDIST_SHA: ${{ needs.build.outputs.sdist_sha256 }}
+          WHEEL_NAME: ${{ needs.build.outputs.wheel_name }}
+          WHEEL_SHA: ${{ needs.build.outputs.wheel_sha256 }}
+        run: |
+          set -euo pipefail
+          cd dist
+          printf "%s  %s\n%s  %s\n" "$SDIST_SHA" "$SDIST_NAME" "$WHEEL_SHA" "$WHEEL_NAME" | sha256sum -c -
+          rm -f SHA256SUMS.txt
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+
+  pypi:
+    name: publish to PyPI
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [ci, build]
+    environment:
+      name: release
+      url: https://pypi.org/p/hyades-evidence
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Verify artifact digests match unprivileged build outputs
+        env:
+          SDIST_NAME: ${{ needs.build.outputs.sdist_name }}
+          SDIST_SHA: ${{ needs.build.outputs.sdist_sha256 }}
+          WHEEL_NAME: ${{ needs.build.outputs.wheel_name }}
+          WHEEL_SHA: ${{ needs.build.outputs.wheel_sha256 }}
+        run: |
+          set -euo pipefail
+          cd dist
+          printf "%s  %s\n%s  %s\n" "$SDIST_SHA" "$SDIST_NAME" "$WHEEL_SHA" "$WHEEL_NAME" | sha256sum -c -
+          rm -f SHA256SUMS.txt
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  github-release:
+    name: create GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [build, pypi]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Verify digests and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SDIST_NAME: ${{ needs.build.outputs.sdist_name }}
+          SDIST_SHA: ${{ needs.build.outputs.sdist_sha256 }}
+          WHEEL_NAME: ${{ needs.build.outputs.wheel_name }}
+          WHEEL_SHA: ${{ needs.build.outputs.wheel_sha256 }}
+        run: |
+          set -euo pipefail
+          (cd dist && printf "%s  %s\n%s  %s\n" "$SDIST_SHA" "$SDIST_NAME" "$WHEEL_SHA" "$WHEEL_NAME" | sha256sum -c -)
+          PRERELEASE_FLAG=""
+          if [[ "$TAG" == *-* || "$TAG" == *rc* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$TAG" dist/* \
+            --repo "$GH_REPO" \
+            --title "hyades-evidence $TAG" \
+            --generate-notes \
+            $PRERELEASE_FLAG

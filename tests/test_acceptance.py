@@ -1,6 +1,6 @@
-"""csdp.acceptance — the final-acceptance record, its reference rule, and parity with acceptance.proto.
+"""hyades_evidence.acceptance — the final-acceptance record, canonical hashing, and reference rule.
 
-Pure-layer tests: no compiled core, no protobuf toolchain (the proto is parsed as text).
+Pure-layer tests: zero compiled extensions required.
 """
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ H = "sha256:" + "ab" * 32
 
 
 def manifest(**over) -> AcceptanceManifest:
-    """The canary protocol of HYA-1121 (§10.1), with a small resample count for speed."""
+    """Reference canary regression protocol, with a small resample count for speed."""
     m = AcceptanceManifest(
         protocol_id="regression-canary-acceptance",
         protocol_version="1",
@@ -149,8 +149,8 @@ def test_evidence_hash_is_the_sha256_of_the_canonical_manifest():
 def test_evidence_hash_known_answer():
     """Pinned: the canonical bytes must never drift, or every stored record stops verifying.
 
-    Re-pinned once for the test-set record (C1, HYA-1121) before the v1 schema was released; the
-    value equals the sha256 of the manifest's canonical JSON written out by hand.
+    Pinned for the v1 schema; the value equals the sha256 of the manifest's canonical JSON
+    written out by hand.
     """
     assert evidence_hash(manifest()) == (
         "sha256:48a9ac69360848b9b8b7ba2c634499d35866ceba7a9e2b8a70bc517c706956a7")

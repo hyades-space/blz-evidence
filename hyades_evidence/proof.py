@@ -1,6 +1,6 @@
 """Layer 2 — Execution & custody proof attestation lattice and provenance primitives.
 
-Aligns with ``consumed-input.v1`` (HYA-2538):
+Aligns with the ``consumed-input.v1`` custody scheme:
 - ``platform_attested > self_attested > unattested``
 - ``meet_attestation`` computes the greatest lower bound (weakest link) across
   any set of inputs or nodes.
