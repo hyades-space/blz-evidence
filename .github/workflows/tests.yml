@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -12,9 +15,7 @@ permissions:
 jobs:
   pytest:
     name: pytest (${{ matrix.python-version }})
-    runs-on:
-      group: hyades-codebuild-ci
-      labels: [hyades-ci-std]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -35,20 +36,40 @@ jobs:
 
   no-runtime-dependencies:
     name: imports with zero third-party dependencies
-    runs-on:
-      group: hyades-codebuild-ci
-      labels: [hyades-ci-std]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install with no extras into a bare virtualenv
+      - name: Build sdist and wheel and check metadata
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --outdir dist
+          python -m twine check --strict dist/*
+      - name: Verify sdist allow-list (no tests, scripts, or internal files)
+        run: |
+          python - <<'PY'
+          import tarfile
+          from pathlib import Path
+
+          sdists = list(Path("dist").glob("*.tar.gz"))
+          assert len(sdists) == 1, f"expected 1 sdist, got {sdists}"
+          with tarfile.open(sdists[0]) as tf:
+              names = [n.split("/", 1)[1] for n in tf.getnames() if "/" in n]
+          forbidden = ("tests/", "scripts/", "benchmarks/", "examples/", ".github/")
+          bad = [n for n in names if n.startswith(forbidden)]
+          assert not bad, f"forbidden entries in sdist: {bad}"
+          for required in ("LICENSE", "README.pypi.md", "THREAT_MODEL.md", "pyproject.toml", "hyades_evidence/__init__.py", "hyades_evidence/py.typed"):
+              assert required in names, f"missing {required} from sdist: {names}"
+          print(f"sdist allow-list OK ({len(names)} entries)")
+          PY
+      - name: Install built wheel with no extras into a bare virtualenv
         run: |
           python -m venv /tmp/bare
           /tmp/bare/bin/python -m pip install --upgrade pip
-          /tmp/bare/bin/python -m pip install .
+          /tmp/bare/bin/python -m pip install dist/*.whl
       - name: Assert no third-party runtime dependencies were installed
         run: |
           set -eu

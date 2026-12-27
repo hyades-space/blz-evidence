@@ -1,17 +1,17 @@
 [project]
 name = "hyades-evidence"
-version = "0.1.1"
+version = "0.1.2"
 description = "Module-extensible pipeline contracts, execution bills of materials (RunBom), and verifiable acceptance records."
 readme = "README.pypi.md"
 requires-python = ">=3.11"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{name = "Hyades", email = "contact@hyades.space"}]
 keywords = ["provenance", "verification", "bom", "geospatial", "ml-evaluation", "reproducibility"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -19,17 +19,22 @@ classifiers = [
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Quality Assurance",
 ]
-# Deliberately zero runtime dependencies so orchestrate, worldgrid, finetune,
-# CLI and isolated sandboxes can import the protocol without dragging pins.
+# Deliberately zero runtime dependencies so downstream services, CLI tools,
+# and isolated sandboxes can import the protocol without dragging extra pins.
 dependencies = []
 
+[project.urls]
+Homepage = "https://hyades.space"
+Repository = "https://github.com/hyades-space/hyades-evidence"
+Issues = "https://github.com/hyades-space/hyades-evidence/issues"
+
 [project.optional-dependencies]
-# Only statistical_comparison.paired_bootstrap uses numpy; everything else is pure stdlib.
+# Only acceptance.paired_bootstrap uses numpy; everything else is pure stdlib.
 bootstrap = ["numpy>=1.26,<3"]
 test = ["pytest>=8", "numpy>=1.26,<3"]
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
