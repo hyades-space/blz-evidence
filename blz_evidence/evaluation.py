@@ -80,12 +80,12 @@ _REWARD_AUTHORITY_RANK: dict[RewardAuthority, int] = {
 
 
 def parse_reward_authority(raw: Any) -> RewardAuthority:
-    """Parse a non-empty reward authority value; invalid or empty values raise ValueError."""
+    """Parse an exact reward authority value; padded, empty, or invalid values raise ValueError."""
     if isinstance(raw, RewardAuthority):
         return raw
-    if isinstance(raw, str) and raw.strip():
+    if isinstance(raw, str):
         try:
-            return RewardAuthority(raw.strip())
+            return RewardAuthority(raw)
         except ValueError:
             pass
     raise ValueError(f"unsupported reward_authority {raw!r}")
@@ -529,12 +529,7 @@ def _parse_swap_outcome(doc: dict | None) -> GeneralisationSwapOutcome | None:
         raise ValueError("swap_outcome must be a mapping")
     reward_authority: RewardAuthority | None = None
     if "reward_authority" in doc:
-        raw_auth = doc["reward_authority"]
-        if not isinstance(raw_auth, str) or not raw_auth.strip():
-            raise ValueError(
-                f"reward_authority must be a non-empty authority level, got {raw_auth!r}"
-            )
-        reward_authority = parse_reward_authority(raw_auth)
+        reward_authority = parse_reward_authority(doc["reward_authority"])
     return GeneralisationSwapOutcome(
         swap_verdict=doc["swap_verdict"],
         detail=doc.get("detail", ""),
@@ -557,12 +552,7 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
             req_att = AttestationLevel.PLATFORM_ATTESTED
         req_reward_auth: RewardAuthority | None = None
         if "required_reward_authority" in m:
-            raw_rra = m["required_reward_authority"]
-            if not isinstance(raw_rra, str) or not raw_rra.strip():
-                raise ValueError(
-                    f"required_reward_authority must be a non-empty authority level, got {raw_rra!r}"
-                )
-            req_reward_auth = parse_reward_authority(raw_rra)
+            req_reward_auth = parse_reward_authority(m["required_reward_authority"])
         manifest = EvaluationManifest(
             protocol_id=m["protocol_id"],
             protocol_version=m["protocol_version"],

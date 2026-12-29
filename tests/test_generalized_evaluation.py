@@ -374,9 +374,9 @@ def test_reward_authority_gating_and_legacy_hash_preservation():
     assert verify_evaluation(rec_verified) == []
     assert parse_evaluation_record(rec_verified.to_manifest()) == rec_verified
 
-    # 4. Parser rejects explicit null/empty/unknown reward_authority values
+    # 4. Parser rejects explicit null/empty/padded/unknown reward_authority values
     base_doc = rec_verified.to_manifest()
-    for bad in (None, "", "  ", "llm_magic"):
+    for bad in (None, "", "  ", " verified ", "llm_magic"):
         bad_manifest = dict(base_doc, manifest=dict(base_doc["manifest"], required_reward_authority=bad))
         with pytest.raises(ValueError, match="reward_authority"):
             parse_evaluation_record(bad_manifest)
@@ -389,3 +389,57 @@ def test_reward_authority_gating_and_legacy_hash_preservation():
         )
         with pytest.raises(ValueError, match="reward_authority"):
             parse_evaluation_record(bad_outcome)
+
+    # 5. RewardAuthority gating across RULE_AND_INVARIANT (VERIFIED) and HUMAN_CRITIQUE (HUMAN)
+    m_rule_strict = EvaluationManifest(
+        protocol_id="rule-strict",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.RULE_AND_INVARIANT,
+        subject=ArtifactRef(id="art-1", content_hash="sha256:a1"),
+        required_attestation=AttestationLevel.SELF_ATTESTED,
+        required_reward_authority=RewardAuthority.VERIFIED,
+        rule_checks=[RuleCheckSpec(check_id="c1", required=True, min_support=1)],
+    )
+    rec_rule = judge_evaluation(
+        m_rule_strict,
+        EvaluationEvidence(
+            observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+            rule_outcomes=[RuleCheckOutcome(check_id="c1", passed=True, support_n=5)],
+        ),
+    )
+    assert rec_rule.verdict is Verdict.PASS
+    assert verify_evaluation(rec_rule) == []
+
+    crit_spec = HumanCritiqueSpec(
+        critique_id="crit-1", reviewer_actor_id="rev-1", target_node_key="report", criterion="ok"
+    )
+    crit_ev = EvaluationEvidence(
+        observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+        critique_outcome=HumanCritiqueOutcome(judgement=Verdict.PASS, rationale="looks right"),
+    )
+    m_crit_verified = EvaluationManifest(
+        protocol_id="crit-verified",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.HUMAN_CRITIQUE,
+        subject=ArtifactRef(id="art-1", content_hash="sha256:a1"),
+        required_attestation=AttestationLevel.SELF_ATTESTED,
+        required_reward_authority=RewardAuthority.VERIFIED,
+        critique_spec=crit_spec,
+    )
+    rec_crit_blocked = judge_evaluation(m_crit_verified, crit_ev)
+    assert rec_crit_blocked.verdict is Verdict.INSUFFICIENT_EVIDENCE
+    assert rec_crit_blocked.reasons == [REWARD_AUTHORITY_INSUFFICIENT]
+    assert verify_evaluation(rec_crit_blocked) == []
+
+    m_crit_human = EvaluationManifest(
+        protocol_id="crit-human",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.HUMAN_CRITIQUE,
+        subject=ArtifactRef(id="art-1", content_hash="sha256:a1"),
+        required_attestation=AttestationLevel.SELF_ATTESTED,
+        required_reward_authority=RewardAuthority.HUMAN,
+        critique_spec=crit_spec,
+    )
+    rec_crit_ok = judge_evaluation(m_crit_human, crit_ev)
+    assert rec_crit_ok.verdict is Verdict.PASS
+    assert verify_evaluation(rec_crit_ok) == []
