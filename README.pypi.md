@@ -19,32 +19,27 @@ pip install 'blazerops-evidence[bootstrap]'  # adds numpy for paired_bootstrap
 
 ```python
 import blazerops_evidence as ev
-from blazerops_evidence.modules.geospatial import (
-    check_spatial_disjointness,
-    check_temporal_disjointness,
-    register_geospatial_module,
-)
+from blazerops_evidence.modules.tabular import register_tabular_module
 
-# Layer 1: catch CRS / band-order mismatches before compute starts
+# Layer 1: catch silent grain or currency drift before compute starts
 types = ev.core_type_registry()
 contracts = ev.core_contract_registry()
-register_geospatial_module(types, contracts)
+register_tabular_module(types, contracts)
 
-producer = ev.Contract({"geo.crs": "EPSG:4326", "geo.bands": ["B04", "B08"], "geo.resolution_m": 10})
-consumer = ev.Contract({"geo.crs": "EPSG:32610", "geo.bands": ["B08", "B04"], "geo.resolution_m": 10})
+producer = ev.Contract({"tabular.grain": "order_line", "tabular.currency": "NZD"})
+consumer = ev.Contract({"tabular.grain": "order", "tabular.currency": "USD"})
 print(contracts.conflicts(producer, consumer))
-# ['band order/names: [\'B04\', \'B08\'] != [\'B08\', \'B04\']', 'CRS: producer EPSG:4326 != consumer EPSG:32610']
+# ["tabular.grain: producer 'order_line' != consumer 'order'", "tabular.currency: producer 'NZD' != consumer 'USD'"]
 
-# Layer 3: verify spatial & temporal split disjointness under a frozen manifest
+# Layer 3: freeze rules before the run and grade any domain invariant
 manifest = ev.EvaluationManifest(
-    protocol_id="my-app-split-guard",
+    protocol_id="holdout-entity-guard",
     protocol_version="1",
     protocol_kind=ev.ProtocolKind.RULE_AND_INVARIANT,
     subject=ev.ArtifactRef(id="model-v2", content_hash="sha256:abc123"),
     required_attestation=ev.AttestationLevel.SELF_ATTESTED,
     rule_checks=[
-        ev.RuleCheckSpec(check_id="geo.spatial_disjointness", kind="invariant", min_support=2),
-        ev.RuleCheckSpec(check_id="geo.temporal_disjointness", kind="invariant", min_support=2),
+        ev.RuleCheckSpec(check_id="split.customer_disjoint", kind="invariant", min_support=500),
     ],
 )
 record = ev.judge_evaluation(
@@ -53,8 +48,7 @@ record = ev.judge_evaluation(
         identities_match=True,
         observed_attestation=ev.AttestationLevel.SELF_ATTESTED,
         rule_outcomes=[
-            check_spatial_disjointness(["cell-a", "cell-b"], ["cell-c", "cell-d"]),
-            check_temporal_disjointness(["2026-01-10T00:00:00Z"], ["2026-02-01T00:00:00Z", "2026-02-05T00:00:00Z"]),
+            ev.RuleCheckOutcome(check_id="split.customer_disjoint", passed=True, support_n=967),
         ],
     ),
 )

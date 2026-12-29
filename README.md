@@ -9,6 +9,7 @@ Pure Python with zero runtime dependencies (optional `[bootstrap]` extra for vec
 ```bash
 pytest -q
 python scripts/mutants_acceptance.py
+python examples/tabular_verifiable_pipeline.py
 python examples/geospatial_verifiable_pipeline.py
 python benchmarks/run_benchmarks.py
 ```
