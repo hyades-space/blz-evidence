@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from hyades_evidence import (
+from blazerops_evidence import (
     ArtifactClass,
     ArtifactProvenance,
     AttestationLevel,

@@ -1,4 +1,4 @@
-# hyades-evidence
+# blazerops-evidence
 
 Pure-Python evidence protocol with **zero runtime dependencies** (optional `[bootstrap]` extra for vectorised `paired_bootstrap`).
 
@@ -11,15 +11,15 @@ Three composable layers:
 ## Install
 
 ```bash
-pip install hyades-evidence            # zero runtime dependencies
-pip install 'hyades-evidence[bootstrap]'  # adds numpy for paired_bootstrap
+pip install blazerops-evidence            # zero runtime dependencies
+pip install 'blazerops-evidence[bootstrap]'  # adds numpy for paired_bootstrap
 ```
 
 ## Quick example
 
 ```python
-import hyades_evidence as ev
-from hyades_evidence.modules.geospatial import (
+import blazerops_evidence as ev
+from blazerops_evidence.modules.geospatial import (
     check_spatial_disjointness,
     check_temporal_disjointness,
     register_geospatial_module,
@@ -68,4 +68,4 @@ See [`THREAT_MODEL.md`](https://github.com/hyades-space/hyades-evidence/blob/mai
 
 ## License
 
-Apache-2.0. Maintained by Hyades (`contact@hyades.space`).
+Apache-2.0. Maintained by the BlazerOps team (`contact@hyades.space`).

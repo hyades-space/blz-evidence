@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from hyades_evidence.proof import (
+from blazerops_evidence.proof import (
     ArtifactProvenance,
     AttestationLevel,
     AttestationSummary,
@@ -26,7 +26,7 @@ from hyades_evidence.proof import (
     parse_node_runtime,
     parse_provenance,
 )
-from hyades_evidence.types import UNSPECIFIED, ArtifactClass
+from blazerops_evidence.types import UNSPECIFIED, ArtifactClass
 
 SCHEMA_VERSION = "1.0"
 LEGACY_CSDP_VERSION = "0.1"

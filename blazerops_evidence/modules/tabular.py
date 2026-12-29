@@ -9,8 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from hyades_evidence.contract import ContractRegistry
-from hyades_evidence.types import TypeRegistry
+from blazerops_evidence.contract import ContractRegistry
+from blazerops_evidence.types import TypeRegistry
 
 MODULE_ID = "hyades.tabular"
 

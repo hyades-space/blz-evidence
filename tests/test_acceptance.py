@@ -1,4 +1,4 @@
-"""hyades_evidence.acceptance — the final-acceptance record, canonical hashing, and reference rule.
+"""blazerops_evidence.acceptance — the final-acceptance record, canonical hashing, and reference rule.
 
 Pure-layer tests: zero compiled extensions required.
 """
@@ -13,8 +13,8 @@ import re
 
 import pytest
 
-from hyades_evidence import acceptance as acc
-from hyades_evidence.acceptance import (
+from blazerops_evidence import acceptance as acc
+from blazerops_evidence.acceptance import (
     AcceptanceManifest,
     AcceptanceRecord,
     ArtifactRef,
@@ -275,12 +275,12 @@ def test_the_record_needs_no_numpy_but_the_bootstrap_says_so():
     import sys
     code = (
         "import sys; sys.modules['numpy'] = None\n"
-        "from hyades_evidence import acceptance as a\n"
+        "from blazerops_evidence import acceptance as a\n"
         "assert a.verify(a.parse_record(%r)) == []\n"
         "try:\n"
         "    a.paired_bootstrap([1.0], [1.0], resamples=1, level=0.975, seed=1)\n"
         "except ImportError as e:\n"
-        "    assert 'hyades-evidence[bootstrap]' in str(e)\n"
+        "    assert 'blazerops-evidence[bootstrap]' in str(e)\n"
         "else:\n"
         "    raise SystemExit('bootstrap ran without numpy')\n"
     ) % (record().to_manifest(),)
@@ -701,7 +701,7 @@ def test_verify_round_trip_with_a_test_set_and_isolation():
     assert verify(rejudged) == []
 
 
-# ---- hyades-evidence extensions: legacy csdp_version, BomRef, attestation gating -----------------
+# ---- blazerops-evidence extensions: legacy csdp_version, BomRef, attestation gating -----------------
 
 
 def test_legacy_csdp_version_record_parses_and_hash_is_unchanged():
@@ -722,8 +722,8 @@ def test_legacy_csdp_version_record_parses_and_hash_is_unchanged():
 
 
 def test_required_attestation_blocks_weak_or_unattested_evidence():
-    from hyades_evidence.acceptance import ATTESTATION_INSUFFICIENT, BomRef
-    from hyades_evidence.proof import AttestationLevel
+    from blazerops_evidence.acceptance import ATTESTATION_INSUFFICIENT, BomRef
+    from blazerops_evidence.proof import AttestationLevel
 
     m = manifest()
     m.bom_ref = BomRef(run_id="run-1", bom_digest="sha256:bom1")

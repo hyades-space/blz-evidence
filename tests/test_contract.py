@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from hyades_evidence import Contract, core_contract_registry, core_type_registry
-from hyades_evidence.modules import (
+from blazerops_evidence import Contract, core_contract_registry, core_type_registry
+from blazerops_evidence.modules import (
     register_geospatial_module,
     register_tabular_module,
     register_video_module,

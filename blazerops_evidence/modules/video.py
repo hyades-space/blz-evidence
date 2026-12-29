@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from hyades_evidence.contract import ContractRegistry
-from hyades_evidence.types import ArtifactClass, TypeRegistry
+from blazerops_evidence.contract import ContractRegistry
+from blazerops_evidence.types import ArtifactClass, TypeRegistry
 
 MODULE_ID = "hyades.video"
 
