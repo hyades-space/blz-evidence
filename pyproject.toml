@@ -1,6 +1,6 @@
 [project]
 name = "blz-evidence"
-version = "0.1.2"
+version = "0.2.0"
 description = "Module-extensible pipeline contracts, execution bills of materials (RunBom), and verifiable acceptance records."
 readme = "README.pypi.md"
 requires-python = ">=3.11"
