@@ -1,12 +1,12 @@
 [project]
-name = "hyades-evidence"
+name = "blz-evidence"
 version = "0.1.2"
 description = "Module-extensible pipeline contracts, execution bills of materials (RunBom), and verifiable acceptance records."
 readme = "README.pypi.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{name = "Hyades", email = "contact@hyades.space"}]
+authors = [{name = "BlazerOps", email = "contact@hyades.space"}]
 keywords = ["provenance", "verification", "bom", "geospatial", "ml-evaluation", "reproducibility"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -24,7 +24,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://hyades.space"
+Homepage = "https://blazerops.ai"
 Repository = "https://github.com/hyades-space/hyades-evidence"
 Issues = "https://github.com/hyades-space/hyades-evidence/issues"
 
@@ -38,4 +38,4 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["hyades_evidence*"]
+include = ["blz_evidence*"]

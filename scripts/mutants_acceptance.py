@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Mutation check for hyades_evidence.acceptance: every clause of the record, the bootstrap and the
+"""Mutation check for blz_evidence.acceptance: every clause of the record, the bootstrap and the
 decision rule must be load-bearing, so each mutant below must make the acceptance tests fail.
 
 Usage (from the repo root, with pytest importable):
     python scripts/mutants_acceptance.py
 
-Each mutant replaces exactly one snippet of hyades_evidence/acceptance.py, runs
+Each mutant replaces exactly one snippet of blz_evidence/acceptance.py, runs
 tests/test_acceptance.py, and restores the file. A mutant the tests do not kill is
 printed as SURVIVED and the script exits 1. The file is restored even on interrupt, and its hash is
 checked at the end.
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "hyades_evidence" / "acceptance.py"
+TARGET = ROOT / "blz_evidence" / "acceptance.py"
 TESTS = ROOT / "tests" / "test_acceptance.py"
 
 MUTANTS: list[tuple[str, str, str]] = [

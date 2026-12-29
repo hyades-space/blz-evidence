@@ -1,4 +1,4 @@
-# hyades-evidence
+# blz-evidence
 
 The BlazerOps evidence protocol: module-extensible artifact types and edge contracts (Layer 1), execution and custody bills of materials (`RunBom` + `ProofAttestation`, Layer 2), and generalized evaluation and acceptance records (`AcceptanceRecord` + `EvaluationRecord`, Layer 3).
 
@@ -9,6 +9,7 @@ Pure Python with zero runtime dependencies (optional `[bootstrap]` extra for vec
 ```bash
 pytest -q
 python scripts/mutants_acceptance.py
+python examples/tabular_verifiable_pipeline.py
 python examples/geospatial_verifiable_pipeline.py
 python benchmarks/run_benchmarks.py
 ```

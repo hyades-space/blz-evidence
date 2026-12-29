@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from hyades_evidence import (
+from blz_evidence import (
     ATTESTATION_INSUFFICIENT,
     ArtifactRef,
     AttestationLevel,
@@ -24,7 +24,7 @@ from hyades_evidence import (
     parse_evaluation_record,
     verify_evaluation,
 )
-from hyades_evidence.evaluation import (
+from blz_evidence.evaluation import (
     ALL_REQUIRED_RULES_PASSED,
     RULE_CHECK_FAILED,
     RULE_CHECK_MISSING,
@@ -179,7 +179,7 @@ def test_human_critique_roundtrip_and_tamper_detection():
 
 
 def test_evaluation_manifest_and_parser_fail_closed_invariants():
-    from hyades_evidence.evaluation import HUMAN_CRITIQUE_MISSING, RULE_CHECK_DUPLICATE
+    from blz_evidence.evaluation import HUMAN_CRITIQUE_MISSING, RULE_CHECK_DUPLICATE
 
     # 1. statistical_comparison rejected in EvaluationManifest
     with pytest.raises(ValueError, match="AcceptanceManifest"):

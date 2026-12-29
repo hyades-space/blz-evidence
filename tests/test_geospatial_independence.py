@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-import hyades_evidence as ev
-from hyades_evidence.modules.geospatial import (
+import blz_evidence as ev
+from blz_evidence.modules.geospatial import (
     check_spatial_disjointness,
     check_temporal_disjointness,
 )

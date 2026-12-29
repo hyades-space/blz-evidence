@@ -1,10 +1,10 @@
-# Contributing to `hyades-evidence`
+# Contributing to `blz-evidence`
 
 Contributions are welcome under the Apache-2.0 license.
 
 ## Design invariants
 
-1. **Zero third-party runtime dependencies in core.** `hyades_evidence` must
+1. **Zero third-party runtime dependencies in core.** `blz_evidence` must
    import cleanly on Python 3.11+ with only the standard library (`numpy` is
    strictly optional under the `[bootstrap]` extra for `paired_bootstrap`).
 2. **Wire compatibility.** Never drift `canonical_bytes`, `evidence_hash`,

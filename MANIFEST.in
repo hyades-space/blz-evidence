@@ -3,7 +3,7 @@ include README.md
 include README.pypi.md
 include THREAT_MODEL.md
 include pyproject.toml
-recursive-include hyades_evidence *.py py.typed
+recursive-include blz_evidence *.py py.typed
 prune tests
 prune scripts
 prune benchmarks

@@ -1,8 +1,8 @@
 # Threat model
 
-`hyades-evidence` is designed so an independent reviewer can verify the custody claims and acceptance decision of a pipeline run offline, without trusting the author, agent, or notebook that produced the result — *up to the explicit attestation level and limitations recorded inside the artifact*.
+`blz-evidence` is designed so an independent reviewer can verify the custody claims and acceptance decision of a pipeline run offline, without trusting the author, agent, or notebook that produced the result — *up to the explicit attestation level and limitations recorded inside the artifact*.
 
-You still need to review the declared contract dimensions, the acceptance manifest (metric, threshold, minimum support, and required attestation), and the recorded `limitations`. Like any verification protocol, `hyades-evidence` guarantees specific properties and deliberately leaves others outside its scope.
+You still need to review the declared contract dimensions, the acceptance manifest (metric, threshold, minimum support, and required attestation), and the recorded `limitations`. Like any verification protocol, `blz-evidence` guarantees specific properties and deliberately leaves others outside its scope.
 
 ## What a verified record guarantees
 
@@ -16,7 +16,7 @@ Assuming the trusted base below is intact and `verify(record)` (or `verify_evalu
 
 ## Attestation levels and trust boundaries
 
-`hyades-evidence` separates *protocol verification* from *runtime enforcement*:
+`blz-evidence` separates *protocol verification* from *runtime enforcement*:
 
 | Level | Who witnessed the run? | What is defended | What is NOT defended |
 | --- | --- | --- | --- |
@@ -26,17 +26,17 @@ Assuming the trusted base below is intact and `verify(record)` (or `verify_evalu
 
 ## What is trusted
 
-- **The `hyades-evidence` verifier itself** (`types.py`, `contract.py`, `proof.py`, `bom.py`, `acceptance.py`, `evaluation.py`) and the Python standard library (`hashlib`, `json`, `math`, `datetime`). To guard against regressions in the acceptance referee, CI runs 61 targeted mutations (`scripts/mutants_acceptance.py`) on every commit and requires 61/61 killed.
+- **The `blz-evidence` verifier itself** (`types.py`, `contract.py`, `proof.py`, `bom.py`, `acceptance.py`, `evaluation.py`) and the Python standard library (`hashlib`, `json`, `math`, `datetime`). To guard against regressions in the acceptance referee, CI runs 61 targeted mutations (`scripts/mutants_acceptance.py`) on every commit and requires 61/61 killed.
 - **For `paired_bootstrap`:** `numpy` (when the optional `[bootstrap]` extra is installed) and the caller supplying the paired per-example score arrays to the evaluator.
-- **For `platform_attested` runs:** The external platform witnessing consumed inputs and enforcing holdout isolation (for example, BlazerOps brokered execution and `consumed-input.v1` receipts). `hyades-evidence` checks the attested record; it cannot independently verify the host kernel or cloud IAM policies from a JSON file.
+- **For `platform_attested` runs:** The external platform witnessing consumed inputs and enforcing holdout isolation (for example, BlazerOps brokered execution and `consumed-input.v1` receipts). `blz-evidence` checks the attested record; it cannot independently verify the host kernel or cloud IAM policies from a JSON file.
 - **The contract and manifest definitions.** A weak contract (omitting `geo.crs` or `geo.units`) or a lenient manifest (`min_support=5`, `required_attestation=None`) will verify cleanly because it satisfied the weak rule that was asked for.
 
-## What `hyades-evidence` does NOT guarantee
+## What `blz-evidence` does NOT guarantee
 
-- **Memory safety or low-level code correctness.** `hyades-evidence` does not prove that a worker's Python, Rust, C++, or CUDA code is free of bugs or undefined behaviour. Deductive program verification tools (such as Lean 4, Verus, or Anthropic's Rattle) address code correctness; `hyades-evidence` addresses empirical run custody and evaluation.
+- **Memory safety or low-level code correctness.** `blz-evidence` does not prove that a worker's Python, Rust, C++, or CUDA code is free of bugs or undefined behaviour. Deductive program verification tools (such as Lean 4, Verus, or Anthropic's Rattle) address code correctness; `blz-evidence` addresses empirical run custody and evaluation.
 - **Indirect information leakage through prompts or humans.** Even when a platform hides holdout inputs from a training node's sandbox (`scope="inputs"`), an orchestrating agent or engineer who reads evaluation outputs across many iterations can still overfit to the test set indirectly. That is why every verified `AcceptanceRecord` must carry an explicit isolation limitation rather than claiming absolute zero-leakage.
 - **Label accuracy or external ground-truth validity.** Sealing input bytes proves *which* bytes were read, not that human or third-party labels inside those bytes are error-free.
-- **Cryptographic signatures / PKI.** `hyades-evidence` currently uses canonical SHA-256 content digests (`evidence_hash`, `consumed_input_digest`) rather than asymmetric key signatures. If an adversary can rewrite both a stored record and its downstream references in an untrusted store, transport or storage integrity (such as append-only logs or signed attestations) must be layered around the JSON artifact.
+- **Cryptographic signatures / PKI.** `blz-evidence` currently uses canonical SHA-256 content digests (`evidence_hash`, `consumed_input_digest`) rather than asymmetric key signatures. If an adversary can rewrite both a stored record and its downstream references in an untrusted store, transport or storage integrity (such as append-only logs or signed attestations) must be layered around the JSON artifact.
 - **Non-timezone-aware timestamps in temporal split checks.** `check_temporal_disjointness` fails closed (`ValueError`) on timezone-naive `datetime` objects and timezone-less ISO-8601 strings so host timezone or DST shifts cannot mask same-pass leakage.
 
 ## Known limits and operational guidance

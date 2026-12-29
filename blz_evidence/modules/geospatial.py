@@ -12,9 +12,9 @@ from datetime import datetime
 import math
 from typing import Any
 
-from hyades_evidence.contract import ContractRegistry
-from hyades_evidence.evaluation import RuleCheckOutcome
-from hyades_evidence.types import ArtifactClass, TypeRegistry
+from blz_evidence.contract import ContractRegistry
+from blz_evidence.evaluation import RuleCheckOutcome
+from blz_evidence.types import ArtifactClass, TypeRegistry
 
 MODULE_ID = "hyades.geospatial"
 
