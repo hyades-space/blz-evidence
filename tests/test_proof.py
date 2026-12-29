@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import pytest
 
-from blazerops_evidence.proof import (
+from blz_evidence.proof import (
     ArtifactProvenance,
     AttestationLevel,
     Cost,
@@ -44,7 +44,7 @@ def test_parse_attestation_and_nonfinite_cost_rejected():
     with pytest.raises(ValueError, match="non-finite"):
         parse_cost({"unit": "usd", "quantity": float("inf")})
 
-    from blazerops_evidence.proof import parse_attestation_summary
+    from blz_evidence.proof import parse_attestation_summary
 
     with pytest.raises(ValueError, match="all_inputs_sealed must be a bool"):
         parse_attestation_summary({"level": "platform_attested", "all_inputs_sealed": "false"})

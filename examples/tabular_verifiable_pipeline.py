@@ -1,5 +1,5 @@
 """Reference example: domain-neutral verifiable tabular ML pipeline
-wrapped in all three layers of ``blazerops-evidence``.
+wrapped in all three layers of ``blz-evidence``.
 
 Run locally with:
     python examples/tabular_verifiable_pipeline.py
@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 import random
 
-import blazerops_evidence as ev
-from blazerops_evidence.modules.tabular import register_tabular_module
+import blz_evidence as ev
+from blz_evidence.modules.tabular import register_tabular_module
 
 
 def register_custom_risk_extension(contracts: ev.ContractRegistry) -> None:
     """Example of how any team registers its own namespaced contract check
-    without modifying blazerops-evidence core."""
+    without modifying blz-evidence core."""
 
     def _check_horizon_days(producer, consumer):
         if producer != consumer:

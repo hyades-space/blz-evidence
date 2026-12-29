@@ -1,6 +1,6 @@
 """Layer 3 — Generalized evaluation & acceptance protocol kinds.
 
-Extends ``blazerops-evidence`` beyond ML statistical comparisons to ALL BlazerOps
+Extends ``blz-evidence`` beyond ML statistical comparisons to ALL BlazerOps
 workloads under ONE canonical envelope (``schema_version``, ``evidence_hash``,
 ``bom_ref``, ``data_profile_ref``, ``required_attestation``/``observed_attestation``,
 and 3-valued ``Verdict``):
@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-from blazerops_evidence.acceptance import (
+from blz_evidence.acceptance import (
     ATTESTATION_INSUFFICIENT,
     IDENTITIES_CHANGED,
     ArtifactRef,
@@ -34,8 +34,8 @@ from blazerops_evidence.acceptance import (
     canonical_bytes,
     parse_bom_ref,
 )
-from blazerops_evidence.bom import SCHEMA_VERSION
-from blazerops_evidence.proof import (
+from blz_evidence.bom import SCHEMA_VERSION
+from blz_evidence.proof import (
     AttestationLevel,
     Cost,
     attestation_satisfies,

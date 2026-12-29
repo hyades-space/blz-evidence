@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-import blazerops_evidence as ev
-from blazerops_evidence.modules.geospatial import (
+import blz_evidence as ev
+from blz_evidence.modules.geospatial import (
     check_spatial_disjointness,
     check_temporal_disjointness,
 )

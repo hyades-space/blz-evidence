@@ -1,4 +1,4 @@
-"""Reproducible empirical benchmarks for ``blazerops-evidence``.
+"""Reproducible empirical benchmarks for ``blz-evidence``.
 
 Measures three things with deterministic seeds and zero network access:
 1. Overhead & scaling: Layer 2 RunBom serialize/parse latency, Layer 3 verify()
@@ -6,7 +6,7 @@ Measures three things with deterministic seeds and zero network access:
 2. Layer 1 plan-time contract suite: 25 realistic geospatial + tabular edge
    mismatches showing catch rate, latency, and silent-corruption classification.
 3. Layer 3 false-win & leakage rejection: 2,000 Monte Carlo trials comparing
-   naive point-metric pass (mean(cand) < mean(base)) vs blazerops-evidence decide()
+   naive point-metric pass (mean(cand) < mean(base)) vs blz-evidence decide()
    under null/small-effect regimes, plus spatial/adjacent-tile overlap and
    attestation/isolation gating checks.
 
@@ -24,13 +24,13 @@ from pathlib import Path
 
 import numpy as np
 
-import blazerops_evidence as ev
-from blazerops_evidence.modules.geospatial import (
+import blz_evidence as ev
+from blz_evidence.modules.geospatial import (
     check_spatial_disjointness,
     check_temporal_disjointness,
     register_geospatial_module,
 )
-from blazerops_evidence.modules.tabular import register_tabular_module
+from blz_evidence.modules.tabular import register_tabular_module
 
 
 def bench_overhead_and_scaling() -> dict:
@@ -132,7 +132,7 @@ def bench_overhead_and_scaling() -> dict:
     return {
         "python": platform.python_version(),
         "platform": platform.platform(),
-        "blazerops_evidence_version": ev.__version__,
+        "blz_evidence_version": ev.__version__,
         "bom_10node_roundtrip_us": round(bom_rt_us, 1),
         "acceptance_verify_us": round(verify_us, 1),
         "paired_bootstrap_scaling": scaling,
@@ -244,7 +244,7 @@ def bench_layer1_contract_suite() -> dict:
 
 def bench_layer3_false_win_rejection() -> dict:
     """Compare naive point-estimate win (mean(cand) < mean(base)) against
-    blazerops-evidence Layer 3 decide() across controlled regimes + leakage/attestation."""
+    blz-evidence Layer 3 decide() across controlled regimes + leakage/attestation."""
     rng = np.random.default_rng(20261221)
     level = ev.bound_level(0.95)  # 0.975 one-sided Bonferroni split
 

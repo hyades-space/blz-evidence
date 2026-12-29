@@ -1,4 +1,4 @@
-"""The BlazerOps evidence protocol (``blazerops-evidence``).
+"""The BlazerOps evidence protocol (``blz-evidence``).
 
 Pure Python with zero runtime dependencies (optional ``[bootstrap]`` extra for
 vectorised ``paired_bootstrap``). Three composable layers:
@@ -11,7 +11,7 @@ vectorised ``paired_bootstrap``). Three composable layers:
 """
 from __future__ import annotations
 
-from blazerops_evidence.acceptance import (
+from blz_evidence.acceptance import (
     ATTESTATION_INSUFFICIENT,
     DEFAULT_ISOLATION_LIMITATION,
     AcceptanceManifest,
@@ -45,7 +45,7 @@ from blazerops_evidence.acceptance import (
     seed_from,
     verify,
 )
-from blazerops_evidence.bom import (
+from blz_evidence.bom import (
     LEGACY_CSDP_VERSION,
     SCHEMA_VERSION,
     BomArtifact,
@@ -53,8 +53,8 @@ from blazerops_evidence.bom import (
     RunBom,
     parse_manifest,
 )
-from blazerops_evidence.contract import Contract, ContractRegistry, core_contract_registry
-from blazerops_evidence.evaluation import (
+from blz_evidence.contract import Contract, ContractRegistry, core_contract_registry
+from blz_evidence.evaluation import (
     EvaluationEvidence,
     EvaluationManifest,
     EvaluationRecord,
@@ -71,7 +71,7 @@ from blazerops_evidence.evaluation import (
     parse_evaluation_record,
     verify_evaluation,
 )
-from blazerops_evidence.proof import (
+from blz_evidence.proof import (
     ArtifactProvenance,
     AttestationLevel,
     AttestationSummary,
@@ -81,7 +81,7 @@ from blazerops_evidence.proof import (
     attestation_satisfies,
     meet_attestation,
 )
-from blazerops_evidence.types import (
+from blz_evidence.types import (
     CORE_ARTIFACT_TYPES,
     UNSPECIFIED,
     ArtifactClass,

@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Sequence
 
-from blazerops_evidence.bom import SCHEMA_VERSION
-from blazerops_evidence.proof import (
+from blz_evidence.bom import SCHEMA_VERSION
+from blz_evidence.proof import (
     AttestationLevel,
     Cost,
     attestation_satisfies,
@@ -359,8 +359,8 @@ def _numpy():
     try:
         import numpy  # noqa: PLC0415
     except ImportError as exc:  # pragma: no cover
-        raise ImportError("blazerops_evidence.acceptance.paired_bootstrap needs numpy: "
-                          "pip install 'blazerops-evidence[bootstrap]'") from exc
+        raise ImportError("blz_evidence.acceptance.paired_bootstrap needs numpy: "
+                          "pip install 'blz-evidence[bootstrap]'") from exc
     return numpy
 
 

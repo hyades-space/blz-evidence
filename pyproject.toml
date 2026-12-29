@@ -1,5 +1,5 @@
 [project]
-name = "blazerops-evidence"
+name = "blz-evidence"
 version = "0.1.2"
 description = "Module-extensible pipeline contracts, execution bills of materials (RunBom), and verifiable acceptance records."
 readme = "README.pypi.md"
@@ -38,4 +38,4 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["blazerops_evidence*"]
+include = ["blz_evidence*"]

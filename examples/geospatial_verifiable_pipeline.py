@@ -1,5 +1,5 @@
 """Reference example: verifiable geospatial pipeline (e.g. GeoNeMo / STAC / Rasterio)
-wrapped in all three layers of ``blazerops-evidence``.
+wrapped in all three layers of ``blz-evidence``.
 
 Run locally with:
     python examples/geospatial_verifiable_pipeline.py
@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import random
 
-import blazerops_evidence as ev
-from blazerops_evidence.modules.geospatial import (
+import blz_evidence as ev
+from blz_evidence.modules.geospatial import (
     check_spatial_disjointness,
     check_temporal_disjointness,
     register_geospatial_module,
@@ -19,7 +19,7 @@ from blazerops_evidence.modules.geospatial import (
 
 def register_geonemo_pack_extensions(contracts: ev.ContractRegistry) -> None:
     """Example of how an external geospatial pack (e.g. GeoNeMo Sentinel + Clay encoder)
-    registers domain checks without modifying blazerops-evidence core."""
+    registers domain checks without modifying blz-evidence core."""
 
     def _check_embedding_dim(producer, consumer):
         if producer != consumer:

@@ -1,4 +1,4 @@
-# blazerops-evidence
+# blz-evidence
 
 Pure-Python evidence protocol with **zero runtime dependencies** (optional `[bootstrap]` extra for vectorised `paired_bootstrap`).
 
@@ -11,15 +11,15 @@ Three composable layers:
 ## Install
 
 ```bash
-pip install blazerops-evidence            # zero runtime dependencies
-pip install 'blazerops-evidence[bootstrap]'  # adds numpy for paired_bootstrap
+pip install blz-evidence            # zero runtime dependencies
+pip install 'blz-evidence[bootstrap]'  # adds numpy for paired_bootstrap
 ```
 
 ## Quick example
 
 ```python
-import blazerops_evidence as ev
-from blazerops_evidence.modules.tabular import register_tabular_module
+import blz_evidence as ev
+from blz_evidence.modules.tabular import register_tabular_module
 
 # Layer 1: catch silent grain or currency drift before compute starts
 types = ev.core_type_registry()
