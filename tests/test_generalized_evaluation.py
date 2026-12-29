@@ -283,3 +283,109 @@ def test_evaluation_manifest_and_parser_fail_closed_invariants():
     )
     with pytest.raises(ValueError, match="missing required field"):
         parse_evaluation_record(doc_bad_swap)
+
+
+def test_reward_authority_gating_and_legacy_hash_preservation():
+    from blz_evidence import (
+        REWARD_AUTHORITY_INSUFFICIENT,
+        RewardAuthority,
+        evaluation_hash,
+    )
+
+    spec = GeneralisationSwapSpec(
+        kernel_id="kern-1",
+        baseline_version_id="v1",
+        candidate_version_id="v2",
+        target_pipeline_id="pipe-1",
+        swap_node_key="score",
+    )
+
+    # 1. Omitting required_reward_authority omits key from manifest JSON (preserving legacy hashes)
+    legacy_manifest = EvaluationManifest(
+        protocol_id="swap-v1",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.GENERALISATION_SWAP,
+        subject=ArtifactRef(id="code-v2", content_hash="sha256:code2"),
+        required_attestation=AttestationLevel.SELF_ATTESTED,
+        swap_spec=spec,
+    )
+    assert "required_reward_authority" not in legacy_manifest.to_manifest()
+    advisory_outcome = GeneralisationSwapOutcome(
+        swap_verdict="better",
+        detail="LLM judged output clearer",
+        reward_authority=RewardAuthority.ADVISORY_LLM,
+    )
+    legacy_rec = judge_evaluation(
+        legacy_manifest,
+        EvaluationEvidence(
+            observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+            swap_outcome=advisory_outcome,
+        ),
+    )
+    assert legacy_rec.verdict is Verdict.PASS
+    assert verify_evaluation(legacy_rec) == []
+    parsed_legacy = parse_evaluation_record(legacy_rec.to_manifest())
+    assert parsed_legacy == legacy_rec
+    assert parsed_legacy.evidence.swap_outcome.reward_authority is RewardAuthority.ADVISORY_LLM
+
+    # 2. Manifest requiring VERIFIED reward authority fails closed on ADVISORY_LLM and None
+    strict_manifest = EvaluationManifest(
+        protocol_id="swap-v1",
+        protocol_version="1",
+        protocol_kind=ProtocolKind.GENERALISATION_SWAP,
+        subject=ArtifactRef(id="code-v2", content_hash="sha256:code2"),
+        required_attestation=AttestationLevel.SELF_ATTESTED,
+        required_reward_authority=RewardAuthority.VERIFIED,
+        swap_spec=spec,
+    )
+    assert strict_manifest.to_manifest()["required_reward_authority"] == "verified"
+    assert evaluation_hash(strict_manifest) != evaluation_hash(legacy_manifest)
+
+    for weak_outcome in (
+        advisory_outcome,
+        GeneralisationSwapOutcome(swap_verdict="better", reward_authority=None),
+        GeneralisationSwapOutcome(swap_verdict="better", reward_authority=RewardAuthority.HUMAN),
+    ):
+        rec_weak = judge_evaluation(
+            strict_manifest,
+            EvaluationEvidence(
+                observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+                swap_outcome=weak_outcome,
+            ),
+        )
+        assert rec_weak.verdict is Verdict.INSUFFICIENT_EVIDENCE
+        assert rec_weak.reasons == [REWARD_AUTHORITY_INSUFFICIENT]
+        assert verify_evaluation(rec_weak) == []
+        assert parse_evaluation_record(rec_weak.to_manifest()) == rec_weak
+
+    # 3. Verified swap outcome satisfies required_reward_authority=VERIFIED
+    rec_verified = judge_evaluation(
+        strict_manifest,
+        EvaluationEvidence(
+            observed_attestation=AttestationLevel.PLATFORM_ATTESTED,
+            swap_outcome=GeneralisationSwapOutcome(
+                swap_verdict="same_outputs",
+                reward_authority=RewardAuthority.VERIFIED,
+            ),
+        ),
+    )
+    assert rec_verified.verdict is Verdict.PASS
+    assert rec_verified.reasons == [SWAP_VERDICT_PASSED]
+    assert verify_evaluation(rec_verified) == []
+    assert parse_evaluation_record(rec_verified.to_manifest()) == rec_verified
+
+    # 4. Parser rejects explicit null/empty/unknown reward_authority values
+    base_doc = rec_verified.to_manifest()
+    for bad in (None, "", "  ", "llm_magic"):
+        bad_manifest = dict(base_doc, manifest=dict(base_doc["manifest"], required_reward_authority=bad))
+        with pytest.raises(ValueError, match="reward_authority"):
+            parse_evaluation_record(bad_manifest)
+        bad_outcome = dict(
+            base_doc,
+            evidence=dict(
+                base_doc["evidence"],
+                swap_outcome=dict(base_doc["evidence"]["swap_outcome"], reward_authority=bad),
+            ),
+        )
+        with pytest.raises(ValueError, match="reward_authority"):
+            parse_evaluation_record(bad_outcome)

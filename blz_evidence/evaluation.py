@@ -56,6 +56,50 @@ class ProtocolKind(str, Enum):
         return self.value
 
 
+class RewardAuthority(str, Enum):
+    """Authority class of an evaluation signal (separates deterministic verifiers from proxy judges).
+
+    Lattice: ``verified > human > advisory_llm``. Automated search loops or
+    knowledge-condensing gates that set ``required_reward_authority=verified``
+    fail closed whenever an outcome was produced by an advisory LLM judge.
+    """
+
+    VERIFIED = "verified"
+    HUMAN = "human"
+    ADVISORY_LLM = "advisory_llm"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+_REWARD_AUTHORITY_RANK: dict[RewardAuthority, int] = {
+    RewardAuthority.ADVISORY_LLM: 1,
+    RewardAuthority.HUMAN: 2,
+    RewardAuthority.VERIFIED: 3,
+}
+
+
+def parse_reward_authority(raw: Any) -> RewardAuthority:
+    """Parse a non-empty reward authority value; invalid or empty values raise ValueError."""
+    if isinstance(raw, RewardAuthority):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return RewardAuthority(raw.strip())
+        except ValueError:
+            pass
+    raise ValueError(f"unsupported reward_authority {raw!r}")
+
+
+def reward_authority_satisfies(
+    observed: RewardAuthority | None, required: RewardAuthority
+) -> bool:
+    """Return True iff ``observed`` meets or exceeds ``required`` in the authority lattice."""
+    if observed is None:
+        return False
+    return _REWARD_AUTHORITY_RANK[observed] >= _REWARD_AUTHORITY_RANK[required]
+
+
 # Generalized reason codes
 RULE_CHECK_MISSING = "rule_check_missing"
 RULE_CHECK_DUPLICATE = "rule_check_duplicate"
@@ -67,8 +111,9 @@ SWAP_VERDICT_FAILED = "swap_verdict_failed"
 SWAP_VERDICT_INCONCLUSIVE = "swap_verdict_inconclusive"
 HUMAN_CRITIQUE_RECORDED = "human_critique_recorded"
 HUMAN_CRITIQUE_MISSING = "human_critique_missing"
+REWARD_AUTHORITY_INSUFFICIENT = "reward_authority_insufficient"
 
-# Exact verdict vocabulary from orchestrate src/services/generalisation/contract.py
+# Exact verdict vocabulary for one-node kernel swap evaluations
 SWAP_PASS_VERDICTS = frozenset({"same_outputs", "no_worse", "better"})
 SWAP_FAIL_VERDICTS = frozenset({"worse", "failed"})
 SWAP_INSUFFICIENT_VERDICTS = frozenset({
@@ -162,15 +207,22 @@ class GeneralisationSwapOutcome:
 
     swap_verdict: str
     detail: str = ""
+    reward_authority: RewardAuthority | None = None
 
     def __post_init__(self) -> None:
         if self.swap_verdict not in ALL_SWAP_VERDICTS:
             raise ValueError(f"unknown swap_verdict {self.swap_verdict!r}")
+        if self.reward_authority is not None:
+            object.__setattr__(
+                self, "reward_authority", parse_reward_authority(self.reward_authority)
+            )
 
     def to_manifest(self) -> dict:
-        out = {"swap_verdict": self.swap_verdict}
+        out: dict[str, Any] = {"swap_verdict": self.swap_verdict}
         if self.detail:
             out["detail"] = self.detail
+        if self.reward_authority is not None:
+            out["reward_authority"] = self.reward_authority.value
         return out
 
 
@@ -217,6 +269,7 @@ class EvaluationManifest:
     bom_ref: BomRef | None = None
     data_profile_ref: str = ""
     required_attestation: AttestationLevel = AttestationLevel.PLATFORM_ATTESTED
+    required_reward_authority: RewardAuthority | None = None
     rule_checks: list[RuleCheckSpec] = field(default_factory=list)
     swap_spec: GeneralisationSwapSpec | None = None
     critique_spec: HumanCritiqueSpec | None = None
@@ -227,6 +280,8 @@ class EvaluationManifest:
                 self.protocol_kind = ProtocolKind(self.protocol_kind)
             except ValueError:
                 raise ValueError(f"unsupported protocol_kind {self.protocol_kind!r}") from None
+        if self.required_reward_authority is not None:
+            self.required_reward_authority = parse_reward_authority(self.required_reward_authority)
         if self.protocol_kind is ProtocolKind.STATISTICAL_COMPARISON:
             raise ValueError(
                 "statistical_comparison uses AcceptanceManifest / acceptance.decide, not EvaluationManifest"
@@ -258,6 +313,8 @@ class EvaluationManifest:
             out["bom_ref"] = self.bom_ref.to_manifest()
         if self.data_profile_ref:
             out["data_profile_ref"] = self.data_profile_ref
+        if self.required_reward_authority is not None:
+            out["required_reward_authority"] = self.required_reward_authority.value
         if self.rule_checks:
             out["rule_checks"] = [c.to_manifest() for c in self.rule_checks]
         if self.swap_spec is not None:
@@ -298,6 +355,18 @@ def evaluation_hash(manifest: EvaluationManifest) -> str:
     return "sha256:" + hashlib.sha256(canonical_bytes(manifest.to_manifest())).hexdigest()
 
 
+def _observed_reward_authority(
+    manifest: EvaluationManifest, evidence: EvaluationEvidence
+) -> RewardAuthority | None:
+    if manifest.protocol_kind is ProtocolKind.RULE_AND_INVARIANT:
+        return RewardAuthority.VERIFIED
+    if manifest.protocol_kind is ProtocolKind.HUMAN_CRITIQUE:
+        return RewardAuthority.HUMAN if evidence.critique_outcome is not None else None
+    if manifest.protocol_kind is ProtocolKind.GENERALISATION_SWAP:
+        return evidence.swap_outcome.reward_authority if evidence.swap_outcome is not None else None
+    return None
+
+
 def decide_evaluation(
     manifest: EvaluationManifest, evidence: EvaluationEvidence
 ) -> tuple[Verdict, list[str]]:
@@ -308,6 +377,10 @@ def decide_evaluation(
         unfit.append(IDENTITIES_CHANGED)
     if not attestation_satisfies(evidence.observed_attestation, manifest.required_attestation):
         unfit.append(ATTESTATION_INSUFFICIENT)
+    if manifest.required_reward_authority is not None:
+        observed_authority = _observed_reward_authority(manifest, evidence)
+        if not reward_authority_satisfies(observed_authority, manifest.required_reward_authority):
+            unfit.append(REWARD_AUTHORITY_INSUFFICIENT)
     if unfit:
         return Verdict.INSUFFICIENT_EVIDENCE, unfit
 
@@ -454,9 +527,18 @@ def _parse_swap_outcome(doc: dict | None) -> GeneralisationSwapOutcome | None:
         return None
     if not isinstance(doc, dict):
         raise ValueError("swap_outcome must be a mapping")
+    reward_authority: RewardAuthority | None = None
+    if "reward_authority" in doc:
+        raw_auth = doc["reward_authority"]
+        if not isinstance(raw_auth, str) or not raw_auth.strip():
+            raise ValueError(
+                f"reward_authority must be a non-empty authority level, got {raw_auth!r}"
+            )
+        reward_authority = parse_reward_authority(raw_auth)
     return GeneralisationSwapOutcome(
         swap_verdict=doc["swap_verdict"],
         detail=doc.get("detail", ""),
+        reward_authority=reward_authority,
     )
 
 
@@ -473,6 +555,14 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
             req_att = parse_attestation_level(raw_req)
         else:
             req_att = AttestationLevel.PLATFORM_ATTESTED
+        req_reward_auth: RewardAuthority | None = None
+        if "required_reward_authority" in m:
+            raw_rra = m["required_reward_authority"]
+            if not isinstance(raw_rra, str) or not raw_rra.strip():
+                raise ValueError(
+                    f"required_reward_authority must be a non-empty authority level, got {raw_rra!r}"
+                )
+            req_reward_auth = parse_reward_authority(raw_rra)
         manifest = EvaluationManifest(
             protocol_id=m["protocol_id"],
             protocol_version=m["protocol_version"],
@@ -484,6 +574,7 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
             bom_ref=parse_bom_ref(m.get("bom_ref")),
             data_profile_ref=m.get("data_profile_ref", ""),
             required_attestation=req_att,
+            required_reward_authority=req_reward_auth,
             rule_checks=[
                 RuleCheckSpec(
                     check_id=c["check_id"],
@@ -553,14 +644,16 @@ def parse_evaluation_record(doc: dict) -> EvaluationRecord:
 
 __all__ = [
     "ALL_REQUIRED_RULES_PASSED", "ALL_SWAP_VERDICTS", "HUMAN_CRITIQUE_MISSING",
-    "HUMAN_CRITIQUE_RECORDED", "RULE_CHECK_DUPLICATE", "RULE_CHECK_FAILED",
+    "HUMAN_CRITIQUE_RECORDED", "REWARD_AUTHORITY_INSUFFICIENT",
+    "RULE_CHECK_DUPLICATE", "RULE_CHECK_FAILED",
     "RULE_CHECK_KINDS", "RULE_CHECK_MISSING", "RULE_SUPPORT_BELOW_MINIMUM",
     "SWAP_FAIL_VERDICTS", "SWAP_INSUFFICIENT_VERDICTS", "SWAP_PASS_VERDICTS",
     "SWAP_VERDICT_FAILED", "SWAP_VERDICT_INCONCLUSIVE", "SWAP_VERDICT_PASSED",
     "EvaluationEvidence", "EvaluationManifest", "EvaluationRecord",
     "GeneralisationSwapOutcome", "GeneralisationSwapSpec",
     "HumanCritiqueOutcome", "HumanCritiqueSpec", "ProtocolKind",
-    "RuleCheckOutcome", "RuleCheckSpec",
+    "RewardAuthority", "RuleCheckOutcome", "RuleCheckSpec",
     "decide_evaluation", "evaluation_hash", "judge_evaluation",
-    "parse_evaluation_record", "verify_evaluation",
+    "parse_evaluation_record", "parse_reward_authority",
+    "reward_authority_satisfies", "verify_evaluation",
 ]

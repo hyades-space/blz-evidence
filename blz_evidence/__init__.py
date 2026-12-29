@@ -53,8 +53,20 @@ from blz_evidence.bom import (
     RunBom,
     parse_manifest,
 )
+from blz_evidence.comparison import (
+    COMPARABLE_SWAP_VERDICTS,
+    DEFAULT_ABS_TOL,
+    DEFAULT_REL_TOL,
+    MultiSampleAgreementResult,
+    SampleOutcome,
+    ToleranceComparisonResult,
+    check_multi_sample_agreement,
+    compare_numeric_records,
+    compare_tabular_text,
+)
 from blz_evidence.contract import Contract, ContractRegistry, core_contract_registry
 from blz_evidence.evaluation import (
+    REWARD_AUTHORITY_INSUFFICIENT,
     EvaluationEvidence,
     EvaluationManifest,
     EvaluationRecord,
@@ -63,12 +75,15 @@ from blz_evidence.evaluation import (
     HumanCritiqueOutcome,
     HumanCritiqueSpec,
     ProtocolKind,
+    RewardAuthority,
     RuleCheckOutcome,
     RuleCheckSpec,
     decide_evaluation,
     evaluation_hash,
     judge_evaluation,
     parse_evaluation_record,
+    parse_reward_authority,
+    reward_authority_satisfies,
     verify_evaluation,
 )
 from blz_evidence.proof import (
@@ -90,13 +105,17 @@ from blz_evidence.types import (
     core_type_registry,
 )
 
-__version__ = "0.1.2"
+__version__ = "0.2.0"
 
 __all__ = [
     "ATTESTATION_INSUFFICIENT",
+    "COMPARABLE_SWAP_VERDICTS",
     "CORE_ARTIFACT_TYPES",
+    "DEFAULT_ABS_TOL",
     "DEFAULT_ISOLATION_LIMITATION",
+    "DEFAULT_REL_TOL",
     "LEGACY_CSDP_VERSION",
+    "REWARD_AUTHORITY_INSUFFICIENT",
     "SCHEMA_VERSION",
     "UNSPECIFIED",
     "AcceptanceManifest",
@@ -128,18 +147,22 @@ __all__ = [
     "HumanCritiqueSpec",
     "Isolation",
     "Metric",
+    "MultiSampleAgreementResult",
     "NodeProofRef",
     "NodeRuntimeFacts",
     "Producer",
     "ProtocolKind",
     "RetryPolicy",
+    "RewardAuthority",
     "RuleCheckOutcome",
     "RuleCheckSpec",
     "RunBom",
+    "SampleOutcome",
     "Statistics",
     "Subject",
     "TestSet",
     "TestSetProducer",
+    "ToleranceComparisonResult",
     "TypeRegistry",
     "Uncertainty",
     "Verdict",
@@ -147,6 +170,9 @@ __all__ = [
     "attestation_satisfies",
     "bound_level",
     "canonical_bytes",
+    "check_multi_sample_agreement",
+    "compare_numeric_records",
+    "compare_tabular_text",
     "core_contract_registry",
     "core_type_registry",
     "decide",
@@ -161,6 +187,8 @@ __all__ = [
     "parse_evaluation_record",
     "parse_manifest",
     "parse_record",
+    "parse_reward_authority",
+    "reward_authority_satisfies",
     "seed_from",
     "verify",
     "verify_evaluation",
