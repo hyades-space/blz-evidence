@@ -61,7 +61,7 @@ jobs:
           forbidden = ("tests/", "scripts/", "benchmarks/", "examples/", ".github/")
           bad = [n for n in names if n.startswith(forbidden)]
           assert not bad, f"forbidden entries in sdist: {bad}"
-          for required in ("LICENSE", "README.pypi.md", "THREAT_MODEL.md", "pyproject.toml", "hyades_evidence/__init__.py", "hyades_evidence/py.typed"):
+          for required in ("LICENSE", "README.pypi.md", "THREAT_MODEL.md", "pyproject.toml", "blazerops_evidence/__init__.py", "blazerops_evidence/py.typed"):
               assert required in names, f"missing {required} from sdist: {names}"
           print(f"sdist allow-list OK ({len(names)} entries)")
           PY
@@ -75,7 +75,7 @@ jobs:
           set -eu
           installed=$(/tmp/bare/bin/python -m pip list --format=freeze \
             | cut -d= -f1 | tr 'A-Z' 'a-z' \
-            | grep -vE '^(pip|setuptools|wheel|hyades-evidence)$' || true)
+            | grep -vE '^(pip|setuptools|wheel|blazerops-evidence)$' || true)
           if [ -n "$installed" ]; then
             echo "::error::third-party runtime dependencies were installed: $installed"
             exit 1
@@ -83,8 +83,8 @@ jobs:
       - name: Verify zero-dependency core import and registries
         run: |
           /tmp/bare/bin/python -c "
-          import hyades_evidence as ev
-          from hyades_evidence.modules import register_geospatial_module, register_tabular_module, register_video_module
+          import blazerops_evidence as ev
+          from blazerops_evidence.modules import register_geospatial_module, register_tabular_module, register_video_module
           tr = ev.core_type_registry()
           cr = ev.core_contract_registry()
           assert 'table' in tr.artifact_types and 'cube' not in tr.artifact_types
