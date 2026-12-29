@@ -58,7 +58,7 @@ assert ev.verify_evaluation(record) == []
 
 ## Threat model and limits
 
-See [`THREAT_MODEL.md`](https://github.com/hyades-space/hyades-evidence/blob/main/THREAT_MODEL.md) (also bundled in the source distribution) for what a verified record guarantees, how `unattested`, `self_attested`, and `platform_attested` differ, what stays trusted, and what remains outside the protocol's scope.
+See [`THREAT_MODEL.md`](https://github.com/hyades-space/blz-evidence/blob/main/THREAT_MODEL.md) (also bundled in the source distribution) for what a verified record guarantees, how `unattested`, `self_attested`, and `platform_attested` differ, what stays trusted, and what remains outside the protocol's scope.
 
 ## License
 
