@@ -86,6 +86,25 @@ def test_compare_numeric_records_prevents_structural_key_and_container_collision
     assert compare_numeric_records({"s": {1}}, {"s": {1}}).within_tolerance is False
     assert compare_numeric_records({"s": frozenset([1])}, {"s": frozenset([1])}).within_tolerance is False
 
+    # Deeply typed mapping keys prevent nested tuple/frozenset/non-finite key bypasses
+    assert compare_numeric_records({(True,): 1.0}, {(1,): 1.0}).within_tolerance is False
+    assert compare_numeric_records({(1,): 1.0}, {(1.0,): 1.0}).within_tolerance is False
+    assert compare_numeric_records({frozenset({True}): 1.0}, {frozenset({1}): 1.0}).within_tolerance is False
+    assert compare_numeric_records({float("inf"): 1.0}, {float("inf"): 1.0}).within_tolerance is False
+    assert compare_numeric_records({(1, "a"): 1.0}, {(1, "a"): 1.001}).within_tolerance is True
+
+    # Non-allowlisted container/number types fail closed (no open == fallback)
+    from array import array
+    from collections import UserList, deque
+    from decimal import Decimal
+
+    assert compare_numeric_records({"d": deque([True])}, {"d": deque([1])}).within_tolerance is False
+    assert compare_numeric_records({"d": deque([float("inf")])}, {"d": deque([float("inf")])}).within_tolerance is False
+    assert compare_numeric_records({"u": UserList([True])}, {"u": UserList([1])}).within_tolerance is False
+    assert compare_numeric_records({"a": array("d", [float("inf")])}, {"a": array("d", [float("inf")])}).within_tolerance is False
+    assert compare_numeric_records({"c": complex(float("inf"), 0)}, {"c": complex(float("inf"), 0)}).within_tolerance is False
+    assert compare_numeric_records({"x": Decimal("Infinity")}, {"x": Decimal("Infinity")}).within_tolerance is False
+
 
 def test_compare_numeric_records_fails_closed_on_nan_inf_and_structure_drift():
     assert compare_numeric_records({"a": float("nan")}, {"a": float("nan")}).within_tolerance is False
@@ -102,7 +121,7 @@ def test_compare_numeric_records_fails_closed_on_nan_inf_and_structure_drift():
 
 
 def test_compare_numeric_records_validates_tolerances_strictly():
-    for bad in (-0.01, float("nan"), float("inf"), True, "0.01"):
+    for bad in (-0.01, float("nan"), float("inf"), 10**400, True, "0.01"):
         with pytest.raises(ValueError, match="rel_tol"):
             compare_numeric_records({"a": 1.0}, {"a": 1.0}, rel_tol=bad)  # type: ignore[arg-type]
         with pytest.raises(ValueError, match="abs_tol"):
@@ -130,6 +149,23 @@ def test_compare_tabular_text_supports_json_csv_tsv_and_fails_closed_on_edge_cas
     # JSON array vs dict wrapper never collides; CSV vs TSV never cross-matches under auto
     assert compare_tabular_text('{"__items__": [1, 2]}', "[1, 2]", format="json").within_tolerance is False
     assert compare_tabular_text("a,b\n1,2\n", "a\tb\n1\t2\n", format="auto").within_tolerance is False
+
+    # Duplicate JSON keys fail closed under both json and auto (even when byte-identical)
+    assert compare_tabular_text('{"score": 1.0, "score": 0.5}', '{"score": 999999.0, "score": 0.5}', format="json").within_tolerance is False
+    assert compare_tabular_text('{"score": 1.0, "score": 0.5}', '{"score": 1.0, "score": 0.5}', format="auto").within_tolerance is False
+    assert compare_tabular_text('{"score": NaN, "score": 0.5}', '{"score": 0.5}', format="auto").within_tolerance is False
+
+    # Oversized >128KB plain text and >4300-digit integer CSV cells do not crash
+    big_plain = "a" * 200_000
+    assert compare_tabular_text(big_plain, big_plain, format="auto").within_tolerance is True
+    assert compare_tabular_text("a," + big_plain + "\n1,2\n", "a," + big_plain + "\n1,2\n", format="csv").within_tolerance is False
+    long_id = "9" * 5000
+    assert compare_tabular_text(f"id,v\n{long_id},1.0\n", f"id,v\n{long_id},1.001\n", format="csv").within_tolerance is True
+    assert compare_tabular_text(f"id,v\n{long_id},1.0\n", f"id,v\n{'8' * 5000},1.0\n", format="csv").within_tolerance is False
+
+    # Trailing blank lines in CSV parse cleanly (and trailing-newline NaN still fails closed)
+    assert compare_tabular_text("id,score\n1,0.500\n\n", "id,score\n1,0.501\n\n", format="csv").within_tolerance is True
+    assert compare_tabular_text("id,score\n1,NaN\n\n", "id,score\n1,NaN\n\n", format="auto").within_tolerance is False
 
     # CSV within tolerance vs discrete ID mismatch, int-vs-float drift, duplicate/empty headers
     csv1 = "id,score\n100,0.500\n101,0.750\n"

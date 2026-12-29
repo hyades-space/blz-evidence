@@ -42,6 +42,14 @@ _NONFINITE_TOKENS = frozenset(
 )
 
 
+class _DuplicateJsonKeyError(ValueError):
+    """Raised when a JSON object contains duplicate keys."""
+
+
+class _UnsupportedKeyError(ValueError):
+    """Raised when a mapping contains a non-finite or unsupported key type."""
+
+
 @dataclass(frozen=True)
 class ToleranceComparisonResult:
     """Result of comparing two structured or tabular outputs within tolerance."""
@@ -101,7 +109,18 @@ def _validate_tolerances(rel_tol: float, abs_tol: float) -> tuple[float, float]:
         raise ValueError(f"rel_tol must be a finite non-negative number, got {rel_tol!r}")
     if isinstance(abs_tol, bool) or not isinstance(abs_tol, (int, float)):
         raise ValueError(f"abs_tol must be a finite non-negative number, got {abs_tol!r}")
-    rt, at = float(rel_tol), float(abs_tol)
+    try:
+        rt = float(rel_tol)
+    except OverflowError as exc:
+        raise ValueError(
+            f"rel_tol must be a finite non-negative number, got {rel_tol!r}"
+        ) from exc
+    try:
+        at = float(abs_tol)
+    except OverflowError as exc:
+        raise ValueError(
+            f"abs_tol must be a finite non-negative number, got {abs_tol!r}"
+        ) from exc
     if not math.isfinite(rt) or rt < 0:
         raise ValueError(f"rel_tol must be a finite non-negative number, got {rel_tol!r}")
     if not math.isfinite(at) or at < 0:
@@ -121,8 +140,25 @@ def _format_path(path: tuple[str, ...]) -> str:
     return out
 
 
-def _typed_key(key: Any) -> tuple[type, Any]:
-    return (type(key), key)
+def _canonical_key(key: Any) -> tuple[Any, ...]:
+    """Return a deeply type-tagged canonical key token; fail closed on non-finite/unsafe keys."""
+    if key is None:
+        return ("None", None)
+    if isinstance(key, bool):
+        return ("bool", key)
+    if isinstance(key, int):
+        return ("int", int(key))
+    if isinstance(key, float):
+        if not math.isfinite(key):
+            raise _UnsupportedKeyError(f"non-finite mapping key {key!r}")
+        return ("float", key)
+    if type(key) is str:
+        return ("str", key)
+    if type(key) is bytes:
+        return ("bytes", key)
+    if type(key) is tuple:
+        return ("tuple", tuple(_canonical_key(el) for el in key))
+    raise _UnsupportedKeyError(f"unsupported mapping key type {type(key).__name__}")
 
 
 def _key_sort_token(key: Any) -> tuple[str, str]:
@@ -181,9 +217,40 @@ def _compare_scalar(
             return True, rel, ""
         return False, rel, f"relative difference {rel:.4g} exceeds {rel_tol:.4g}"
 
-    if type(left) is type(right) and left == right:
+    # Explicit allowlist of exact scalar types (never invoke open == on arbitrary containers/objects)
+    if left is None and right is None:
         return True, 0.0, ""
-    return False, None, f"value mismatch ({left!r} vs {right!r})"
+    if type(left) is str and type(right) is str:
+        if left == right:
+            return True, 0.0, ""
+        return False, None, f"value mismatch ({left!r} vs {right!r})"
+    if type(left) is bytes and type(right) is bytes:
+        if left == right:
+            return True, 0.0, ""
+        return False, None, "bytes value mismatch"
+    if type(left) in (type(None), str, bytes) and type(right) in (type(None), str, bytes):
+        return False, None, f"type mismatch ({type(left).__name__} vs {type(right).__name__})"
+
+    return (
+        False,
+        None,
+        f"unsupported value type ({type(left).__name__} vs {type(right).__name__})",
+    )
+
+
+def _index_mapping(
+    mapping: Mapping[Any, Any],
+) -> tuple[dict[tuple[Any, ...], tuple[Any, Any]] | None, str]:
+    indexed: dict[tuple[Any, ...], tuple[Any, Any]] = {}
+    for k, v in mapping.items():
+        try:
+            ck = _canonical_key(k)
+        except _UnsupportedKeyError as exc:
+            return None, str(exc)
+        if ck in indexed:
+            return None, f"ambiguous duplicate canonical mapping key {k!r}"
+        indexed[ck] = (k, v)
+    return indexed, ""
 
 
 def _compare_nodes(
@@ -198,7 +265,7 @@ def _compare_nodes(
     if state.failure is not None:
         return
 
-    # Mapping vs Mapping (typed keys so 1 != "1" and True != 1, no flattened path collisions)
+    # Mapping vs Mapping (deeply typed canonical keys, no flattened path collisions)
     if isinstance(left, Mapping) or isinstance(right, Mapping):
         if not (isinstance(left, Mapping) and isinstance(right, Mapping)):
             p = _format_path(path)
@@ -209,17 +276,35 @@ def _compare_nodes(
                 checked_keys=state.checked,
             )
             return
-        map_a = {_typed_key(k): (k, v) for k, v in left.items()}
-        map_b = {_typed_key(k): (k, v) for k, v in right.items()}
+        map_a, err_a = _index_mapping(left)
+        if map_a is None:
+            p = _format_path(path)
+            state.failure = ToleranceComparisonResult(
+                within_tolerance=False,
+                reason=f"field {p!r}: {err_a}",
+                max_diff_key=p if path else None,
+                checked_keys=state.checked,
+            )
+            return
+        map_b, err_b = _index_mapping(right)
+        if map_b is None:
+            p = _format_path(path)
+            state.failure = ToleranceComparisonResult(
+                within_tolerance=False,
+                reason=f"field {p!r}: {err_b}",
+                max_diff_key=p if path else None,
+                checked_keys=state.checked,
+            )
+            return
         keys_a, keys_b = set(map_a), set(map_b)
         if keys_a != keys_b:
             missing = [
                 repr(map_a[tk][0])
-                for tk in sorted(keys_a - keys_b, key=lambda t: _key_sort_token(t[1]))
+                for tk in sorted(keys_a - keys_b, key=lambda t: _key_sort_token(map_a[t][0]))
             ]
             extra = [
                 repr(map_b[tk][0])
-                for tk in sorted(keys_b - keys_a, key=lambda t: _key_sort_token(t[1]))
+                for tk in sorted(keys_b - keys_a, key=lambda t: _key_sort_token(map_b[t][0]))
             ]
             parts = []
             if missing:
@@ -234,10 +319,10 @@ def _compare_nodes(
                 checked_keys=state.checked,
             )
             return
-        for tk in sorted(keys_a, key=lambda t: _key_sort_token(t[1])):
+        for tk in sorted(keys_a, key=lambda t: _key_sort_token(map_a[t][0])):
             raw_key, val_a = map_a[tk]
             _, val_b = map_b[tk]
-            seg = raw_key if isinstance(raw_key, str) else repr(raw_key)
+            seg = raw_key if type(raw_key) is str else repr(raw_key)
             _compare_nodes(
                 val_a, val_b, path + (seg,), state, rel_tol=rel_tol, abs_tol=abs_tol
             )
@@ -246,7 +331,7 @@ def _compare_nodes(
         return
 
     # list vs list / tuple vs tuple (exact container type + recursive element comparison)
-    if isinstance(left, (list, tuple)) or isinstance(right, (list, tuple)):
+    if type(left) in (list, tuple) or type(right) in (list, tuple):
         if type(left) is not type(right):
             p = _format_path(path)
             state.failure = ToleranceComparisonResult(
@@ -278,18 +363,7 @@ def _compare_nodes(
                 return
         return
 
-    # Unordered non-JSON containers fail closed (Python set equality conflates True/1 and permits inf)
-    if isinstance(left, (set, frozenset)) or isinstance(right, (set, frozenset)):
-        p = _format_path(path)
-        state.failure = ToleranceComparisonResult(
-            within_tolerance=False,
-            reason=f"field {p!r}: unsupported unordered container type ({type(left).__name__} vs {type(right).__name__})",
-            max_diff_key=p,
-            checked_keys=state.checked,
-        )
-        return
-
-    # Scalar leaf
+    # Scalar leaf (allowlisted exact scalars + finite floats; all other containers/objects fail closed)
     state.checked += 1
     ok, rel, detail = _compare_scalar(left, right, rel_tol=rel_tol, abs_tol=abs_tol)
     p = _format_path(path)
@@ -342,11 +416,12 @@ def compare_numeric_records(
     """Compare two structured records deterministically within numeric tolerances.
 
     Compares structurally without key flattening. Exact equality is required for
-    keys (including key types), container types, booleans, discrete integers,
-    strings, and nulls. Finite floating-point values agree when their difference
-    is within ``max(abs_tol, rel_tol * max(|a|, |b|))``. Non-finite values
-    (NaN/Inf), unsupported unordered containers (set/frozenset), extra/missing
-    keys, or mismatched types fail closed.
+    keys (including nested key types), container types (`Mapping`, `list`,
+    `tuple`), booleans, discrete integers, strings, bytes, and nulls. Finite
+    floating-point values agree when their difference is within
+    ``max(abs_tol, rel_tol * max(|a|, |b|))``. Non-finite values (NaN/Inf),
+    unsupported containers/types, extra/missing keys, or mismatched types fail
+    closed.
     """
     rt, at = _validate_tolerances(rel_tol, abs_tol)
     if not isinstance(baseline, Mapping) or not isinstance(candidate, Mapping):
@@ -372,7 +447,11 @@ def _parse_cell(cell: str) -> Any:
     if "_" in stripped:
         return stripped
     if _ASCII_INT_RE.fullmatch(stripped):
-        return int(stripped)
+        try:
+            return int(stripped)
+        except ValueError:
+            # Exceeds Python's int_max_str_digits limit; keep exact string representation
+            return stripped
     if _ASCII_FLOAT_RE.fullmatch(stripped):
         return float(stripped)
     return stripped
@@ -381,7 +460,13 @@ def _parse_cell(cell: str) -> Any:
 def _parse_delimited(
     text: str, delimiter: str
 ) -> tuple[list[str], list[list[Any]]] | None:
-    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    except csv.Error:
+        return None
+    # Strip trailing blank lines so standard trailing newlines do not break valid CSV/TSV
+    while rows and not rows[-1]:
+        rows.pop()
     if len(rows) < 2 or not rows[0] or len(rows[0]) < 2:
         return None
     header = [h.strip() for h in rows[0]]
@@ -433,14 +518,26 @@ def _compare_delimited_tables(
     return _finalize_comparison(state, rel_tol)
 
 
-def _try_parse_json(text: str) -> tuple[bool, Any]:
+def _strict_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise _DuplicateJsonKeyError(f"duplicate JSON object key {k!r}")
+        out[k] = v
+    return out
+
+
+def _try_parse_json(text: str) -> tuple[str, Any]:
+    """Return ('ok', value), ('duplicate_key', error_str), or ('not_json', None)."""
     try:
-        loaded = json.loads(text)
+        loaded = json.loads(text, object_pairs_hook=_strict_json_object)
+    except _DuplicateJsonKeyError as exc:
+        return "duplicate_key", str(exc)
     except ValueError:
-        return False, None
+        return "not_json", None
     if isinstance(loaded, (Mapping, list)):
-        return True, loaded
-    return False, None
+        return "ok", loaded
+    return "not_json", None
 
 
 def compare_tabular_text(
@@ -453,10 +550,11 @@ def compare_tabular_text(
 ) -> ToleranceComparisonResult:
     """Compare two serialized JSON, CSV, or TSV outputs deterministically.
 
-    Always parses before judging equality so non-finite numbers (``NaN``/``Inf``)
-    and malformed payloads under an explicit ``format`` fail closed even when
-    both texts are byte-identical. Under ``format='auto'``, both inputs must
-    parse under the same structured format (never cross-matching CSV with TSV).
+    Always parses before judging equality so non-finite numbers (``NaN``/``Inf``),
+    duplicate JSON object keys, and malformed payloads under an explicit
+    ``format`` fail closed even when both texts are byte-identical. Under
+    ``format='auto'``, both inputs must parse under the same structured format
+    (never cross-matching CSV with TSV).
     """
     rt, at = _validate_tolerances(rel_tol, abs_tol)
     if format not in ("auto", "json", "csv", "tsv"):
@@ -467,9 +565,13 @@ def compare_tabular_text(
         raise ValueError("baseline_text and candidate_text must be strings")
 
     if format == "json":
-        ok_a, val_a = _try_parse_json(baseline_text)
-        ok_b, val_b = _try_parse_json(candidate_text)
-        if not (ok_a and ok_b):
+        st_a, val_a = _try_parse_json(baseline_text)
+        st_b, val_b = _try_parse_json(candidate_text)
+        if st_a == "duplicate_key":
+            return ToleranceComparisonResult(within_tolerance=False, reason=val_a)
+        if st_b == "duplicate_key":
+            return ToleranceComparisonResult(within_tolerance=False, reason=val_b)
+        if st_a != "ok" or st_b != "ok":
             return ToleranceComparisonResult(
                 within_tolerance=False,
                 reason="inputs could not both be parsed as structured JSON objects or arrays",
@@ -489,14 +591,18 @@ def compare_tabular_text(
             )
         return _compare_delimited_tables(tab_a, tab_b, rel_tol=rt, abs_tol=at)
 
-    # format == "auto": require both sides to match the SAME structured format
-    ok_ja, val_ja = _try_parse_json(baseline_text)
-    ok_jb, val_jb = _try_parse_json(candidate_text)
-    if ok_ja and ok_jb:
+    # format == "auto": reject duplicate JSON keys immediately and require matching structured format
+    st_ja, val_ja = _try_parse_json(baseline_text)
+    st_jb, val_jb = _try_parse_json(candidate_text)
+    if st_ja == "duplicate_key":
+        return ToleranceComparisonResult(within_tolerance=False, reason=val_ja)
+    if st_jb == "duplicate_key":
+        return ToleranceComparisonResult(within_tolerance=False, reason=val_jb)
+    if st_ja == "ok" and st_jb == "ok":
         state = _ComparisonState()
         _compare_nodes(val_ja, val_jb, (), state, rel_tol=rt, abs_tol=at)
         return _finalize_comparison(state, rt)
-    if ok_ja != ok_jb:
+    if st_ja != st_jb:
         return ToleranceComparisonResult(
             within_tolerance=False,
             reason="format mismatch: only one output parsed as structured JSON",

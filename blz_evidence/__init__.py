@@ -6,8 +6,8 @@ vectorised ``paired_bootstrap``). Three composable layers:
 - Layer 1 (``types``, ``contract``, ``modules``): domain-neutral vocabulary and
   module-extensible edge contract registries.
 - Layer 2 (``proof``, ``bom``): execution and custody bill of materials.
-- Layer 3 (``acceptance``, ``evaluation``): generalized evaluation and
-  acceptance records.
+- Layer 3 (``acceptance``, ``evaluation``, ``comparison``): generalized
+  evaluation, deterministic comparison helpers, and acceptance records.
 """
 from __future__ import annotations
 
